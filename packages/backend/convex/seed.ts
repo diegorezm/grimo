@@ -8,7 +8,13 @@
  * same model functions the app uses, backdated so the feed and stats look lived-in.
  * Re-running is safe: nothing happens once the main reader has books.
  */
-import { type BookInput, PRIVACY_VERSION, SHELF_PRESETS, TERMS_VERSION } from "@grimo/core";
+import {
+  type BookInput,
+  PRIVACY_VERSION,
+  SHELF_PRESETS,
+  SHOP_PRICES,
+  TERMS_VERSION,
+} from "@grimo/core";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -218,7 +224,17 @@ export const populate = internalMutation({
         });
         await ctx.db.patch(user._id, {
           shelfStyle: SHELF_PRESETS.find((preset) => preset.id === "chale")?.style,
+          leaves: 240,
         });
+        // Something from the shop already.
+        for (const item of ["clock", "jar"] as const) {
+          await ctx.db.insert("shopItems", {
+            userId: user._id,
+            item,
+            price: SHOP_PRICES[item],
+            createdAt: tick(),
+          });
+        }
         const entries = await ctx.db
           .query("shelfEntries")
           .withIndex("by_user_updated", (q) => q.eq("userId", user._id))
