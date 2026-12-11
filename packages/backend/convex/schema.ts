@@ -1,9 +1,11 @@
 import {
   ACTIVITY_KINDS,
+  ARCH_TRIMS,
   BOOK_REVIEW_STATUSES,
   FEELINGS,
   LEGAL_DOCUMENTS,
   NOTIFICATION_KINDS,
+  PER_SHELF,
   POST_KINDS,
   REPORT_REASONS,
   REPORT_STATUSES,
@@ -15,6 +17,7 @@ import {
   SHELF_MODELS,
   SHELF_SORTS,
   SHELF_STATUSES,
+  SHELF_STRINGS,
   SPINE_FINISHES,
 } from "@grimo/core";
 import { defineSchema, defineTable } from "convex/server";
@@ -43,6 +46,21 @@ export const shelfStyle = v.object({
   sort: literals(SHELF_SORTS),
   decor: v.array(literals(SHELF_DECOR)),
   light: literals(SHELF_LIGHTS),
+  // Newer layers, absent on styles saved before them.
+  perShelf: v.optional(literals(PER_SHELF)),
+  trim: v.optional(literals(ARCH_TRIMS)),
+  ladder: v.optional(v.boolean()),
+  string: v.optional(literals(SHELF_STRINGS)),
+});
+
+/** Where a reader put each book and object of a shelf (`@grimo/core` `ShelfArrangement`). */
+export const shelfArrangement = v.object({
+  width: v.number(),
+  cells: v.number(),
+  poses: v.record(v.string(), v.union(v.literal("cover"), v.literal("lying"))),
+  shelves: v.array(
+    v.array(v.object({ x: v.number(), items: v.array(v.string()), lean: v.optional(v.boolean()) })),
+  ),
 });
 
 /** A spine in its cover's colors (`@grimo/core` `SpineColors`). */
@@ -276,6 +294,16 @@ export default defineSchema({
     /** The reader's own order of the shelf's books ("Do meu jeito"). */
     order: v.optional(v.array(v.id("shelfEntries"))),
   }).index("by_user", ["userId"]),
+
+  /**
+   * Where the reader put the books and objects of a shelf by hand ("Do meu jeito"); no `shelfId`:
+   * "Todos os meus livros". Apart from the shelf: it can be large, and few screens show it.
+   */
+  shelfArrangements: defineTable({
+    userId: v.id("users"),
+    shelfId: v.optional(v.id("shelfTags")),
+    arrangement: shelfArrangement,
+  }).index("by_user_shelf", ["userId", "shelfId"]),
 
   /**
    * Removed: named filters, replaced by the shelves the reader makes. Kept only until

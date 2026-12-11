@@ -35,6 +35,9 @@ function luminance([r, g, b]: Rgb) {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
+/** WCAG contrast between two colors (`#rrggbb`), 1..21. */
+export const contrastOf = (a: string, b: string) => contrast(rgbOf(a), rgbOf(b));
+
 function contrast(a: Rgb, b: Rgb) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
@@ -103,5 +106,3 @@ export function spinePalette(rgba: Uint8Array, step = 8): SpineColors | null {
   const ink = contrast(base, INK_DARK) >= contrast(base, INK_LIGHT) ? INK_DARK : INK_LIGHT;
   return { base: hex(base), band: hex(band), ink: hex(ink) };
 }
-
-export type SpineLettering = "serif" | "mono" | "caps";

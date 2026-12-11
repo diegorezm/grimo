@@ -39,7 +39,12 @@ function exportHelpers(ctx: QueryCtx) {
     (await Promise.all((ids ?? []).map((id) => ctx.db.get(id)))).flatMap((shelf) =>
       shelf ? [shelf.name] : [],
     );
-  return { ctx, bookTitle, username, groupBook, shelfNames };
+  /** A thing on an arranged shelf: a book's title, or an object's name. */
+  const shelfItem = async (item: string) => {
+    const id = ctx.db.normalizeId("shelfEntries", item);
+    return id ? bookTitle((await ctx.db.get(id))?.bookId ?? null) : item;
+  };
+  return { ctx, bookTitle, username, groupBook, shelfNames, shelfItem };
 }
 type Helpers = ReturnType<typeof exportHelpers>;
 
@@ -96,6 +101,20 @@ const sections = {
       style: shelf.style ?? null,
       /** How many books you put in your own order ("Do meu jeito"). */
       arrangedBooks: shelf.order?.length ?? 0,
+    }),
+  ),
+  /** Shelves arranged by hand: the books and objects on each board, left to right. */
+  shelfArrangements: section(
+    "shelfArrangements",
+    (ctx, userId) =>
+      ctx.db.query("shelfArrangements").withIndex("by_user_shelf", (q) => q.eq("userId", userId)),
+    async (row, h) => ({
+      shelf: row.shelfId ? ((await h.shelfNames([row.shelfId]))[0] ?? null) : null,
+      boards: await Promise.all(
+        row.arrangement.shelves.map((board) =>
+          Promise.all(board.flatMap((block) => block.items).map((id) => h.shelfItem(id))),
+        ),
+      ),
     }),
   ),
   pastReadings: section(
@@ -632,6 +651,11 @@ const steps: Step[] = [
     deleteAll(
       ctx,
       ctx.db.query("savedShelves").withIndex("by_user", (q) => q.eq("userId", userId)),
+    ),
+  async (ctx, userId) =>
+    deleteAll(
+      ctx,
+      ctx.db.query("shelfArrangements").withIndex("by_user_shelf", (q) => q.eq("userId", userId)),
     ),
   async (ctx, userId) =>
     deleteAll(

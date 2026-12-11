@@ -1,110 +1,72 @@
-import { type ShelfStyle, spineSize } from "@grimo/core";
-import { StyleSheet, View, type ViewStyle } from "react-native";
-import { darken, materialOf, spineColor } from "./look";
+import type { ShelfStyle } from "@grimo/core";
+import { memo, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { Bookcase } from "./bookcase";
+import { materialOf } from "./look";
+import type { ShelfBookItem } from "./piece";
+
+/** The bookcase is drawn this wide and scaled down. */
+const WIDTH = 362;
+/** Enough books for what shows. */
+const BOOKS = 10;
 
 /**
- * A small drawing of a shelf style (ready styles, models, the shelves list): the room, the
- * furniture's shape in its material and a few spines in their colors.
+ * A small picture of a shelf in a style (the editor's options, the shelves list): the real
+ * bookcase with the reader's own books, seen from afar.
  */
-export function BookcaseThumb({
+export const BookcaseThumb = memo(function BookcaseThumb({
   style,
-  titles,
+  items,
   height = 96,
   ring,
 }: {
   style: ShelfStyle;
-  /** Some of the shelf's books, for the spines (any titles do). */
-  titles: readonly string[];
+  items: readonly ShelfBookItem[];
   height?: number;
   /** Border color when this is the chosen one. */
   ring?: string;
 }) {
-  const m = materialOf(style);
-  const cubbies = style.model === "cubbies";
-  const cells = cubbies ? 4 : 3;
-  const shelf = Math.round((height - 16) / (cubbies ? 2 : 3)) - 4;
-  const frame: ViewStyle =
-    style.model === "floating"
-      ? { paddingTop: 6 }
-      : style.model === "arch"
-        ? {
-            backgroundColor: m.side,
-            paddingTop: 18,
-            paddingHorizontal: 5,
-            borderTopLeftRadius: 999,
-            borderTopRightRadius: 999,
-          }
-        : style.model === "library"
-          ? {
-              backgroundColor: m.side,
-              paddingTop: 10,
-              paddingHorizontal: 7,
-              borderTopWidth: 4,
-              borderTopColor: darken(m.side, 0.2),
-            }
-          : { backgroundColor: m.side, paddingTop: 8, paddingHorizontal: 5 };
-  const books = titles.length > 0 ? titles : ["A", "B", "C", "D", "E"];
+  const [width, setWidth] = useState(0);
+  const scale = width / WIDTH;
   return (
     <View
-      style={[
-        styles.room,
-        { height, backgroundColor: m.room },
-        ring ? { borderColor: ring, borderWidth: 2 } : null,
-      ]}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      pointerEvents="none"
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+      style={[styles.room, { height, backgroundColor: materialOf(style).room }]}
     >
-      <View style={[styles.frame, frame, cubbies && styles.grid]}>
-        {Array.from({ length: cells }, (_, cell) => (
-          <View
-            key={cell}
-            style={[
-              styles.cell,
-              { height: shelf },
-              cubbies && styles.half,
-              style.model === "floating"
-                ? { borderBottomWidth: 3, borderBottomColor: m.plank, marginBottom: 6 }
-                : {
-                    backgroundColor: m.back,
-                    borderBottomWidth: cubbies ? 0 : 3,
-                    borderBottomColor: m.plank,
-                  },
-            ]}
-          >
-            {Array.from({ length: cubbies ? 3 : 5 }, (_, i) => {
-              const title = books[(cell * 5 + i) % books.length]!;
-              const size = spineSize(title, null);
-              const cover = style.layout === "covers";
-              return (
-                <View
-                  key={i}
-                  style={{
-                    width: cover ? 9 : Math.max(4, Math.round(size.width / 6)),
-                    height: cover ? 13 : Math.min(shelf - 3, Math.round(size.height / 9)),
-                    backgroundColor: spineColor(
-                      m,
-                      size.tone,
-                      style.finish === "cover" ? "tone" : style.finish,
-                    ),
-                    borderRadius: 1,
-                  }}
-                />
-              );
-            })}
-          </View>
-        ))}
-      </View>
+      {width > 0 && (
+        <View style={[styles.far, { transform: [{ scale }] }]}>
+          <Bookcase
+            items={items.slice(0, BOOKS)}
+            style={style}
+            width={WIDTH}
+            minHeight={height / scale}
+            top={30}
+            bottom={0}
+            minRows={2}
+            name=""
+            still
+          />
+        </View>
+      )}
+      {ring && <View style={[styles.ring, { borderColor: ring }]} />}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  room: {
+  room: { borderRadius: 14, overflow: "hidden" },
+  far: { position: "absolute", top: 0, left: 0, width: WIDTH, transformOrigin: "left top" },
+  ring: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    borderWidth: 3,
     borderRadius: 14,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "flex-end",
   },
-  frame: { width: "66%", gap: 4 },
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  cell: { flexDirection: "row", alignItems: "flex-end", gap: 1, paddingHorizontal: 3 },
-  half: { width: "47%" },
 });

@@ -1,156 +1,122 @@
-import { SHELF_DECOR_LABELS, type ShelfDecor } from "@grimo/core";
+import {
+  GLOWING_DECOR,
+  mix,
+  SHELF_DECOR_LABELS,
+  type ShelfDecor,
+  type ShelfString,
+  type ShelfStyle,
+} from "@grimo/core";
 import { shelfBrass as B, shelfDecorColors as C } from "@grimo/tokens";
+import { cn } from "@/utils/cn";
+import { materialOf } from "./look";
+
+const files = import.meta.glob<string>("../../../../../../packages/tokens/assets/decor/*.webp", {
+  eager: true,
+  import: "default",
+  query: "?url",
+});
+const pictures = Object.fromEntries(
+  Object.entries(files).map(([path, url]) => [path.split("/").pop()!.replace(".webp", ""), url]),
+);
+
+/** The picture of an object. */
+export const decorPicture = (decor: ShelfDecor) => pictures[decor];
 
 /**
- * Little things on the planks. `still` drops the motion (swaying leaves, flame, steam), for
- * the thumbnails in the customize panel.
+ * An object between the books (pictures in `@grimo/tokens`). `still` drops the motion and the
+ * name, for the drawings in the customize panel.
  */
-export function ShelfDecorArt({ decor, still }: { decor: ShelfDecor; still?: boolean }) {
-  const label = still ? undefined : SHELF_DECOR_LABELS[decor];
-  const hidden = still || undefined;
-  const motion = (name: string) => (still ? undefined : name);
-  switch (decor) {
-    case "plant":
-      return (
-        <svg
-          width="46"
-          height="78"
-          viewBox="0 0 46 78"
-          role="img"
-          aria-label={label}
-          aria-hidden={hidden}
-        >
-          <g className={motion("shelf-sway")} style={{ transformOrigin: "22px 46px" }}>
-            <path d="M23 48C21 34 12 26 4 24c2 10 9 20 19 24z" fill={C.leaf} />
-            <path d="M23 48c2-14 11-22 19-24-2 10-9 20-19 24z" fill={C.leafLight} />
-            <path d="M23 48C22 30 24 14 30 4c4 12 1 30-7 44z" fill={C.leafDark} />
-          </g>
-          <path d="M9 50h28l-3 26H12z" fill={C.pot} />
-          <path d="M7 46h32v6H7z" fill={C.potRim} />
-        </svg>
-      );
-    case "candle":
-      return (
-        <svg
-          width="28"
-          height="62"
-          viewBox="0 0 28 62"
-          role="img"
-          aria-label={label}
-          aria-hidden={hidden}
-        >
-          <circle
-            className={motion("shelf-halo")}
-            cx="14"
-            cy="13"
-            r="12"
-            fill={C.glow}
-            opacity=".55"
-          />
-          <path
-            className={motion("shelf-flicker")}
-            style={{ transformOrigin: "13px 14px" }}
-            d="M14 4c3 4 5 7 5 10a5 5 0 0 1-10 0c0-3 2-6 5-10z"
-            fill={C.flame}
-          />
-          <path d="M14 18v4" stroke={C.ink} strokeWidth="1.4" />
-          <rect x="7" y="22" width="14" height="36" rx="2" fill={C.wax} stroke={C.waxDrip} />
-          <rect x="4" y="57" width="20" height="5" rx="2" fill={B.base} />
-        </svg>
-      );
-    case "frame":
-      return (
-        <svg
-          width="48"
-          height="60"
-          viewBox="0 0 48 60"
-          role="img"
-          aria-label={label}
-          aria-hidden={hidden}
-          style={{ transform: "rotate(-4deg)", transformOrigin: "bottom center" }}
-        >
-          <rect x="2" y="2" width="44" height="56" rx="3" fill={B.base} />
-          <rect x="7" y="7" width="34" height="46" rx="1" fill={C.mist} />
-          <circle cx="31" cy="18" r="5" fill={C.blush} />
-          <path d="M7 45l10-12 8 8 6-6 10 10v8H7z" fill={C.lilac} />
-          <path d="M7 49l12-9 10 6 12-7v14H7z" fill={C.pot} />
-        </svg>
-      );
-    case "mug":
-      return (
-        <svg
-          width="38"
-          height="50"
-          viewBox="0 0 38 50"
-          role="img"
-          aria-label={label}
-          aria-hidden={hidden}
-        >
-          {!still && (
-            <g className="shelf-steam">
-              <path
-                d="M12 14c-3-3 3-5 0-9M19 14c-3-3 3-5 0-9"
-                fill="none"
-                stroke={C.steam}
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </g>
-          )}
-          <path d="M27 24h3a6 6 0 0 1 0 12h-3" fill="none" stroke={C.lilac} strokeWidth="3" />
-          <path d="M4 18h24v24a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill={C.lilac} />
-          <path d="M12 32l4-4 4 4-4 4z" fill={C.blush} />
-        </svg>
-      );
-    case "star":
-      return (
-        <svg
-          width="32"
-          height="40"
-          viewBox="0 0 32 40"
-          role="img"
-          aria-label={label}
-          aria-hidden={hidden}
-        >
-          <g className={motion("shelf-twinkle")} style={{ transformOrigin: "15px 17px" }}>
-            <path d="M15 2l3.2 8.6L27 14l-8.8 3.2L15 26l-3.2-8.8L3 14l8.8-3.4z" fill={B.base} />
-          </g>
-          <rect x="6" y="32" width="20" height="8" rx="2" fill={C.ink} opacity=".85" />
-          <path d="M15 26v6" stroke={C.ink} strokeWidth="1.6" />
-        </svg>
-      );
-    case "globe":
-      return (
-        <svg
-          width="44"
-          height="62"
-          viewBox="0 0 44 62"
-          role="img"
-          aria-label={label}
-          aria-hidden={hidden}
-        >
-          <circle cx="22" cy="24" r="17" fill={C.sea} />
-          <path
-            d="M12 14c6 2 8 8 4 12s2 8 6 10M28 10c-2 6 4 8 8 6M30 30c-4 2-4 6 0 8"
-            fill="none"
-            stroke={C.leafDark}
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-          <path d="M4 24a18 18 0 0 0 36 0" fill="none" stroke={B.base} strokeWidth="2.5" />
-          <path d="M22 42v10M12 56h20" stroke={B.base} strokeWidth="3" strokeLinecap="round" />
-        </svg>
-      );
-  }
+export function ShelfDecorArt({
+  decor,
+  width,
+  height,
+  still,
+}: {
+  decor: ShelfDecor;
+  width: number;
+  height: number;
+  still?: boolean;
+}) {
+  const glow = GLOWING_DECOR.has(decor) ? 0.45 : decor === "candle" ? 0.12 : null;
+  const size = width * (decor === "candle" ? 3 : 2.2);
+  return (
+    <span className="relative block" style={{ width, height }}>
+      {glow !== null && (
+        <span
+          className={cn("absolute left-1/2", !still && "shelf-halo")}
+          style={{
+            width: size,
+            height: size,
+            marginLeft: -size / 2,
+            top: height * glow - size / 2,
+            background:
+              "radial-gradient(circle, rgba(255,206,120,.6), rgba(255,170,80,.22) 38%, transparent 68%)",
+          }}
+        />
+      )}
+      {/* Its shadow on the plank. */}
+      <span className="absolute right-[10%] -bottom-px left-[14%] h-[3px] rounded-full bg-[rgba(35,15,45,.4)] shadow-[2px_1px_5px_2px_rgba(35,15,45,.4)]" />
+      <img
+        src={decorPicture(decor)}
+        alt={still ? "" : SHELF_DECOR_LABELS[decor]}
+        className={cn(
+          "absolute inset-0 size-full origin-bottom object-contain object-bottom",
+          !still && decor === "plant" && "shelf-sway",
+        )}
+      />
+    </span>
+  );
 }
 
-/** Ivy over the arch ("Arco"). */
-export function ArchIvy() {
+/** What hangs along a shelf: little lights, or a garland or flags from the shop. */
+export function ShelfStringPiece({ string, width }: { string: ShelfString; width: number }) {
+  if (string === "none") return null;
+  // One every 340 points or so.
+  const times = Math.max(1, Math.round(width / 340));
+  const w = width / times;
+  if (string !== "lights") {
+    return (
+      <span
+        className="block"
+        style={{
+          width,
+          height: string === "garland" ? 40 : 34,
+          background: `url("${pictures[string]}") 0 0 / ${w}px 100% repeat-x`,
+        }}
+      />
+    );
+  }
+  const bulbs = [0.03, 0.14, 0.25, 0.36, 0.47, 0.58, 0.69, 0.8, 0.91];
+  const sag = (t: number) => 6 + 22 * Math.sin(t * Math.PI) ** 2;
+  const cord = Array.from(
+    { length: 21 },
+    (_, i) => `L${((i / 20) * w).toFixed(1)} ${sag(i / 20).toFixed(1)}`,
+  ).join(" ");
+  return (
+    <svg aria-hidden="true" width={width} height={48} className="block overflow-visible">
+      {Array.from({ length: times }, (_, n) => (
+        <g key={n} transform={`translate(${n * w} 0)`}>
+          <path d={`M0 6 ${cord}`} fill="none" stroke={C.cord} strokeWidth="1.3" />
+          {bulbs.map((t) => (
+            <g key={t} transform={`translate(${t * w} ${sag(t) + 4})`}>
+              <circle r="13" fill={C.bulb} opacity=".2" />
+              <circle r="7" fill={C.bulb} opacity=".4" />
+              <circle r="3.6" fill={C.flameCore} />
+            </g>
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** A thin vine along the top of the arch. */
+export function ArchVine() {
   return (
     <svg
-      viewBox="0 0 390 120"
+      viewBox="0 0 390 90"
       aria-hidden="true"
-      className="shelf-ivy pointer-events-none absolute inset-x-0 top-6 mx-auto w-full max-w-[420px]"
+      className="shelf-ivy pointer-events-none absolute inset-x-0 top-4 mx-auto w-full max-w-[420px]"
     >
       <path
         d="M60 10c40 30 90 40 135 40s95-10 135-40"
@@ -177,6 +143,19 @@ export function ArchIvy() {
   );
 }
 
+/** Ivy all over the top of the arch. */
+export function ArchIvy({ width }: { width: number }) {
+  const ivy = Math.min(width * 1.18, 640);
+  return (
+    <img
+      src={pictures.ivy}
+      alt=""
+      className="pointer-events-none absolute -top-[29px] z-[4] max-w-none"
+      style={{ width: ivy, left: (width - ivy) / 2 }}
+    />
+  );
+}
+
 /** Brass lamp hanging from the crown ("Biblioteca"). */
 export function LibraryLamp() {
   return (
@@ -195,26 +174,49 @@ export function LibraryLamp() {
   );
 }
 
-/** Rolling ladder leaning on the bookcase ("Biblioteca"). */
-export function LibraryLadder() {
+const BRASS = `linear-gradient(180deg, ${B.light}, ${B.base} 55%, ${B.deep})`;
+
+/** The rail the library's ladder runs on, across the crown. */
+export function LadderRail() {
   return (
-    <svg
-      width="70"
-      height="560"
-      viewBox="0 0 70 560"
-      aria-hidden="true"
-      className="pointer-events-none absolute top-2.5 -right-1.5 z-[2] origin-top rotate-[5deg] drop-shadow-[-4px_6px_6px_rgba(0,0,0,0.3)]"
-    >
-      <rect x="6" y="0" width="7" height="560" rx="3" fill={B.deep} />
-      <rect x="54" y="0" width="7" height="560" rx="3" fill={B.deep} />
-      <g fill={C.rung}>
-        {[40, 110, 180, 250, 320, 390, 460, 530].map((y) => (
-          <rect key={y} x="10" y={y} width="48" height="6" rx="2" />
-        ))}
-      </g>
-      <circle cx="9" cy="6" r="6" fill={B.base} />
-      <circle cx="58" cy="6" r="6" fill={B.base} />
-    </svg>
+    <span
+      className="absolute inset-x-2 bottom-[9px] h-1.5 rounded-full"
+      style={{ background: BRASS }}
+    />
+  );
+}
+
+/** The library's ladder: from the rail to the floor, on wheels. It fills its container. */
+export function LibraryLadder({ style }: { style: ShelfStyle }) {
+  const wood = materialOf(style).ladder;
+  const light = mix(wood, "#FFFFFF", 0.4);
+  return (
+    <>
+      <span
+        className="absolute inset-x-1.5 top-[38px] bottom-3.5"
+        style={{
+          background: `repeating-linear-gradient(180deg, ${light} 0 2px, ${wood} 2px 6px, rgba(0,0,0,.28) 6px 8px, transparent 8px 48px)`,
+        }}
+      />
+      {(["left", "right"] as const).map((side) => (
+        <span key={side} className="absolute inset-y-0 w-2" style={{ [side]: 0 }}>
+          <span
+            className="absolute inset-x-0 top-0 bottom-2 rounded-t-full shadow-[5px_4px_5px_rgba(35,15,45,.3)]"
+            style={{
+              background: `linear-gradient(90deg, rgba(255,255,255,.42), rgba(255,255,255,.12) 30%, transparent 55%, rgba(0,0,0,.22)), ${wood}`,
+            }}
+          />
+          <span
+            className="absolute -top-1 -left-0.5 h-[15px] w-3 rounded"
+            style={{ background: BRASS }}
+          />
+          <span
+            className="absolute -bottom-px -left-0.5 size-3 rounded-full shadow-[0_2px_3px_rgba(0,0,0,.35)]"
+            style={{ background: BRASS }}
+          />
+        </span>
+      ))}
+    </>
   );
 }
 

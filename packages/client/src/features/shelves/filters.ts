@@ -1,5 +1,12 @@
 import { api } from "@grimo/backend";
-import { EMPTY_SHELF_FILTER, type ShelfFilter, type ShelfStyle, toggleFilter } from "@grimo/core";
+import {
+  decorOnShelves,
+  EMPTY_SHELF_FILTER,
+  type ShelfArrangement,
+  type ShelfFilter,
+  type ShelfStyle,
+  toggleFilter,
+} from "@grimo/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { FunctionReturnType } from "convex/server";
 import { create } from "zustand";
@@ -57,6 +64,7 @@ export function useCreateShelf() {
       isPublic: boolean;
       entryIds?: string[];
       style?: ShelfStyle;
+      arrangement?: ShelfArrangement;
     }) => convex.mutation(api.bookshelves.create, input),
   });
 }
@@ -125,6 +133,36 @@ export function useSetShelfOrder() {
               ),
             },
       ),
+    onError: (_error, _input, rollback) => rollback?.(),
+  });
+}
+
+/**
+ * "Arrumar com a mão": where you put each book and object of a shelf, which shows that way
+ * from now on; no `id`: "Todos os meus livros".
+ */
+export function useArrangeShelf() {
+  const { convex } = useConvexCache();
+  const patchQueries = usePatchQueries();
+  return useMutation({
+    mutationFn: (input: { id?: string; style: ShelfStyle; arrangement: ShelfArrangement }) =>
+      convex.mutation(api.bookshelves.arrange, input),
+    onMutate: ({ id, style, arrangement }) => {
+      const arranged = {
+        style: { ...style, sort: "manual" as const, decor: decorOnShelves(arrangement) },
+        arrangement,
+      };
+      return patchQueries<MyShelves>(myShelvesKey, (data) =>
+        id === undefined
+          ? { ...data, all: { ...data.all, ...arranged } }
+          : {
+              ...data,
+              items: data.items.map((shelf) =>
+                shelf.id === id ? { ...shelf, ...arranged } : shelf,
+              ),
+            },
+      );
+    },
     onError: (_error, _input, rollback) => rollback?.(),
   });
 }

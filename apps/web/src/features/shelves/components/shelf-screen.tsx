@@ -15,14 +15,17 @@ import {
 import {
   countByShelf,
   DEFAULT_SHELF_STYLE,
+  FREE_DECOR,
   GENRE_LABELS,
   type Genre,
+  itemsOn,
   MAX_BULK_BOOKS,
   matchesShelfFilter,
   SHELF_LABELS,
   SHELF_MATERIAL_LABELS,
   SHELF_MODEL_LABELS,
   SHELF_STATUSES,
+  type ShelfArrangement,
   type ShelfStyle,
   sameStyle,
   shelfGenres,
@@ -50,6 +53,9 @@ interface Page {
   id: string | null;
   name: string;
   style: ShelfStyle;
+  /** The reader's own order, and where they put each thing by hand (in the app). */
+  order: readonly string[];
+  arrangement: ShelfArrangement | null;
   shelf: MyShelf | null;
   /** Its books, filtered. */
   items: ShelfItem[];
@@ -88,6 +94,8 @@ export function ShelfScreen() {
         id: shelf.id,
         name: shelf.name,
         style: shelf.style,
+        order: shelf.order ?? [],
+        arrangement: shelf.arrangement ?? null,
         shelf,
         items: visible(on),
         all: on,
@@ -98,6 +106,8 @@ export function ShelfScreen() {
         id: null,
         name: "Todos os meus livros",
         style: mine.data?.all.style ?? DEFAULT_SHELF_STYLE,
+        order: mine.data?.all.order ?? [],
+        arrangement: mine.data?.all.arrangement ?? null,
         shelf: null,
         items: visible(rows),
         all: rows,
@@ -278,7 +288,7 @@ export function ShelfScreen() {
                 >
                   <BookcaseThumb
                     style={item.style}
-                    titles={item.all.slice(0, 15).map((row) => row.book.title)}
+                    items={item.all}
                     height={96}
                     ring={item.id === page.id}
                   />
@@ -476,6 +486,9 @@ export function ShelfScreen() {
             items={page.items}
             style={style}
             name={page.name}
+            order={page.arrangement ? itemsOn(page.arrangement.shelves) : page.order}
+            // With filters on, the books left close ranks.
+            arrangement={activeFilters > 0 ? null : page.arrangement}
             fill
             selecting={selecting}
             selected={selected}
@@ -509,7 +522,10 @@ export function ShelfScreen() {
         {editing && (
           <CustomizePanel
             style={editing}
-            titles={page.all.slice(0, 15).map((row) => row.book.title)}
+            items={page.all}
+            owned={FREE_DECOR}
+            strings={["none", "lights"]}
+            arranged={page.arrangement !== null || page.order.length > 0}
             onChange={setEditing}
             onDone={doneEditing}
             onCancel={() => setEditing(null)}

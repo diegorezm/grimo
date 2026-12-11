@@ -53,13 +53,14 @@ export function PrivacyPage() {
           <li>
             <strong>Leitura:</strong> seus livros e a situação de cada um (quero ler, lendo, lido,
             abandonei), as estantes que você cria (como &ldquo;Física&rdquo; ou
-            &ldquo;Kindle&rdquo;) e quais livros estão nelas, páginas marcadas, avaliações (nota e
-            os sentimentos que o livro deixou), os sentimentos que você marca numa página enquanto
-            lê (seu diário de leitura), datas de início e fim (também das leituras anteriores de um
-            livro que você relê), e as sessões de leitura que você cronometra (quando começou,
-            quando parou e em que página), para a ofensiva e o feed. Os sentimentos são escolhidos
-            numa lista fixa e servem para mostrar a sua leitura e somar, sem identificar ninguém,
-            como os leitores se sentiram com cada livro.
+            &ldquo;Kindle&rdquo;), quais livros estão nelas e onde você colocou cada livro e
+            enfeite, páginas marcadas, avaliações (nota e os sentimentos que o livro deixou), os
+            sentimentos que você marca numa página enquanto lê (seu diário de leitura), datas de
+            início e fim (também das leituras anteriores de um livro que você relê), e as sessões de
+            leitura que você cronometra (quando começou, quando parou e em que página), para a
+            ofensiva e o feed. Os sentimentos são escolhidos numa lista fixa e servem para mostrar a
+            sua leitura e somar, sem identificar ninguém, como os leitores se sentiram com cada
+            livro.
           </li>
           <li>
             <strong>Social:</strong> resenhas, notas, comentários, curtidas, quem você segue,

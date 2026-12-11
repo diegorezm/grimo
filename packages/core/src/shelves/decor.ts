@@ -1,11 +1,14 @@
 import { shiftDay } from "../lib/date";
-import type { ShelfDecor } from "./style";
+import type { ShelfDecor } from "./objects";
 
 /**
- * The objects on a shelf come alive with reading: every one can be put on the shelf from the
- * start, and each has something it earns (the candle lights, the plant grows…). No currency, no
- * limits: the reading is the reward.
+ * The objects on a shelf come alive with reading: these can be put on the shelf from the
+ * start, and six of them have something they earn (the candle lights, the plant grows…). The
+ * rest come from the shop, for leaves, which are also earned by reading (`shop.ts`).
  */
+
+/** The objects that come alive. */
+export type LivingDecor = "plant" | "candle" | "frame" | "mug" | "star" | "globe";
 
 /** Books a year the candle asks for when the reader has no goal set. */
 export const DEFAULT_CANDLE_GOAL = 12;
@@ -40,21 +43,14 @@ export interface DecorProgress {
   earned: string;
 }
 
-export type DecorLevels = Record<ShelfDecor, number>;
+export type DecorLevels = Partial<Record<ShelfDecor, number>>;
 
-export const NO_DECOR_LEVELS: DecorLevels = {
-  plant: 0,
-  candle: 0,
-  frame: 0,
-  mug: 0,
-  star: 0,
-  globe: 0,
-};
+export const NO_DECOR_LEVELS: DecorLevels = {};
 
 const once = (done: number, target: number) => (done >= target ? 1 : 0);
 
 /** How far each object is from what it earns. */
-export function decorProgress(facts: DecorFacts): Record<ShelfDecor, DecorProgress> {
+export function decorProgress(facts: DecorFacts): Record<LivingDecor, DecorProgress> {
   const goal = facts.goal ?? DEFAULT_CANDLE_GOAL;
   const plantLevel = Math.min(PLANT_MAX_LEVEL, Math.floor(facts.booksRead / PLANT_STEP));
   return {

@@ -1,87 +1,59 @@
-import { type ShelfStyle, spineSize } from "@grimo/core";
-import type { CSSProperties } from "react";
+import type { ShelfStyle } from "@grimo/core";
 import { cn } from "@/utils/cn";
-import { darken, materialOf, spineColor } from "./look";
+import { Furniture, type ShelfBookItem, useSize } from "./bookcase";
+import { materialOf } from "./look";
+
+/** The bookcase is drawn this wide and scaled down. */
+const WIDTH = 362;
+/** Enough books for what shows. */
+const BOOKS = 10;
 
 /**
- * A small drawing of a shelf style (ready styles, models, the shelves list): the room, the
- * furniture's shape in its material and a few spines in their colors.
+ * A small picture of a shelf in a style (the editor's options, the shelves list): the real
+ * bookcase with the reader's own books, seen from afar.
  */
 export function BookcaseThumb({
   style,
-  titles,
+  items,
   height = 96,
   ring = false,
 }: {
   style: ShelfStyle;
-  /** Some of the shelf's books, for the spines (any titles do). */
-  titles: readonly string[];
+  items: readonly ShelfBookItem[];
   height?: number;
   /** Ringed in the accent: the chosen one. */
   ring?: boolean;
 }) {
-  const m = materialOf(style);
-  const cubbies = style.model === "cubbies";
-  const cells = cubbies ? 4 : 3;
-  const shelf = Math.round((height - 16) / (cubbies ? 2 : 3)) - 4;
-  const frame: CSSProperties =
-    style.model === "floating"
-      ? { paddingTop: 6 }
-      : style.model === "arch"
-        ? { background: m.side, padding: "18px 5px 0", borderRadius: "999px 999px 0 0" }
-        : style.model === "library"
-          ? {
-              background: m.side,
-              padding: "10px 7px 0",
-              borderTop: `4px solid ${darken(m.side, 0.2)}`,
-            }
-          : { background: m.side, padding: "8px 5px 0" };
-  const books = titles.length > 0 ? titles : ["A", "B", "C", "D", "E"];
-
+  const [ref, width] = useSize<HTMLDivElement>();
+  const scale = width / WIDTH;
   return (
     <div
+      ref={ref}
       aria-hidden="true"
-      className={cn(
-        "flex items-end justify-center overflow-hidden rounded-[14px] outline-2 -outline-offset-2",
-        ring ? "outline-accent" : "outline-transparent",
-      )}
-      style={{ height, background: m.room }}
+      className="pointer-events-none relative w-full overflow-hidden rounded-[14px]"
+      style={{ height, background: materialOf(style).room }}
     >
-      <div className={cn("flex w-2/3 gap-1", cubbies ? "flex-wrap" : "flex-col")} style={frame}>
-        {Array.from({ length: cells }, (_, cell) => (
-          <div
-            key={cell}
-            className={cn("flex items-end gap-px px-[3px]", cubbies && "w-[47%]")}
-            style={{
-              height: shelf,
-              ...(style.model === "floating"
-                ? { borderBottom: `3px solid ${m.plank}`, marginBottom: 6 }
-                : { background: m.back, borderBottom: cubbies ? 0 : `3px solid ${m.plank}` }),
-            }}
-          >
-            {Array.from({ length: cubbies ? 3 : 5 }, (_, i) => {
-              const title = books[(cell * 5 + i) % books.length]!;
-              const size = spineSize(title, null);
-              const cover = style.layout === "covers";
-              return (
-                <span
-                  key={i}
-                  className="rounded-[1px]"
-                  style={{
-                    width: cover ? 9 : Math.max(4, Math.round(size.width / 6)),
-                    height: cover ? 13 : Math.min(shelf - 3, Math.round(size.height / 9)),
-                    background: spineColor(
-                      m,
-                      size.tone,
-                      style.finish === "cover" ? "tone" : style.finish,
-                    ),
-                  }}
-                />
-              );
-            })}
-          </div>
-        ))}
-      </div>
+      {width > 0 && (
+        <div
+          className="absolute top-0 left-0 flex origin-top-left flex-col"
+          style={{ width: WIDTH, minHeight: height / scale, transform: `scale(${scale})` }}
+        >
+          <Furniture
+            items={items.slice(0, BOOKS)}
+            style={style}
+            width={WIDTH}
+            minRows={2}
+            name=""
+            still
+          />
+        </div>
+      )}
+      <div
+        className={cn(
+          "absolute inset-0 rounded-[14px] border",
+          ring ? "border-[3px] border-accent" : "border-border",
+        )}
+      />
     </div>
   );
 }

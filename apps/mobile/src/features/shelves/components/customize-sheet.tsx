@@ -1,9 +1,12 @@
 import {
+  ARCH_TRIM_LABELS,
+  ARCH_TRIMS,
   applyShelfChoice,
   type DecorProgress,
+  PER_SHELF,
+  PER_SHELF_LABELS,
   presetOf,
-  SHELF_COMBINATIONS,
-  SHELF_DECOR,
+  randomStyle,
   SHELF_DECOR_LABELS,
   SHELF_LAYOUT_LABELS,
   SHELF_LAYOUTS,
@@ -16,13 +19,15 @@ import {
   SHELF_PRESETS,
   SHELF_SORT_LABELS,
   SHELF_SORTS,
+  SHELF_STRING_LABELS,
   type ShelfDecor,
+  type ShelfString,
   type ShelfStyle,
   SPINE_FINISH_LABELS,
   SPINE_FINISHES,
-  spineSize,
   toggleDecor,
 } from "@grimo/core";
+import { Image } from "expo-image";
 import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -35,15 +40,15 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Glass, Text } from "@/components/ui";
-import { radius, shelfBrass, shelfMaterials, spacing } from "@/constants/theme";
+import Svg, { Path } from "react-native-svg";
+import { Glass, Icon, Text } from "@/components/ui";
+import { Fonts, radius, spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
-import { Spine } from "../bookcase/bookcase";
-import { DecorPiece } from "../bookcase/decor";
-import { materialOf, spinePaint } from "../bookcase/look";
+import { DECOR_PICTURES } from "../bookcase/decor";
+import type { ShelfBookItem } from "../bookcase/piece";
 import { BookcaseThumb } from "../bookcase/thumb";
 
-const TABS = ["Prontos", "Modelo", "Cores", "Lombadas", "Arrumar", "Enfeites", "Luz"] as const;
+const TABS = ["Prontos", "Móvel", "Cor", "Livros", "Enfeites", "Luz"] as const;
 type Tab = (typeof TABS)[number];
 
 /** How the sheet moves: one smooth ease, no bounce. */
@@ -57,28 +62,45 @@ export function useCustomizeSheetHeights() {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   return {
-    compact: Math.max(340, Math.round(window.height * 0.42)),
+    compact: Math.max(340, Math.round(window.height * 0.44)),
     tall: Math.round(window.height - insets.top - 56),
   };
 }
 
+const SHUFFLE =
+  "M3 7h3c5 0 6 10 11 10h4M18 14l3 3-3 3M3 17h3c2 0 3.2-1.6 4.3-3.5M14 8c.9-.7 1.8-1 3-1h4M18 4l3 3-3 3";
+export const HAND_ICON =
+  "M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5v-6a1.5 1.5 0 0 1 3 0V11M14 10.5v-4a1.5 1.5 0 0 1 3 0V13M17 11a1.5 1.5 0 0 1 3 0v3c0 4-2.5 7-6.5 7-3 0-4.5-1.5-6-4l-2.7-4.6a1.5 1.5 0 0 1 2.6-1.5L8 13";
+
 /**
- * "Do seu jeito": every layer of the shelf, changed live on the bookcase above (it shrinks to
- * fit). Ready styles first; then model, colors, spines, arrangement, objects and light.
+ * "Do seu jeito": every layer of the shelf, changed live on the bookcase above. Ready styles
+ * first; then the furniture, its color, the books, the objects and the light. Each choice is
+ * shown on the reader's own shelf, small.
  */
 export function CustomizeSheet({
   style,
-  titles,
+  items,
   decor,
+  owned,
+  strings,
+  arranged,
   onChange,
+  onArrange,
   onDone,
 }: {
   style: ShelfStyle;
-  /** Titles of the shelf's books, for the drawings. */
-  titles: readonly string[];
+  /** The shelf's books, for the pictures. */
+  items: readonly ShelfBookItem[];
   /** What each object earns with your reading, and how far it is. */
-  decor?: Record<ShelfDecor, DecorProgress>;
+  decor?: Partial<Record<ShelfDecor, DecorProgress>>;
+  /** The objects the reader has, and what they can hang along the shelves. */
+  owned: readonly ShelfDecor[];
+  strings: readonly ShelfString[];
+  /** Whether the reader arranged this shelf by hand. */
+  arranged: boolean;
   onChange: (style: ShelfStyle) => void;
+  /** "Arrumar com a mão". */
+  onArrange: () => void;
   onDone: () => void;
 }) {
   const theme = useTheme();
@@ -115,16 +137,58 @@ export function CustomizeSheet({
       runOnJS(setTall)(up);
     });
   const set = (patch: Partial<ShelfStyle>) => onChange(applyShelfChoice(style, patch));
-  const lights = {
-    day: `linear-gradient(180deg, ${theme.surface} 0%, ${theme.surfaceMuted} 100%)`,
-    sunset: `linear-gradient(200deg, ${shelfBrass.light} 0%, ${theme.glowA} 70%)`,
-    lamp: `radial-gradient(ellipse at 50% 0%, ${shelfBrass.light} 0%, ${shelfBrass.ink} 75%)`,
-  };
   const current = presetOf(style);
+  const gradient = `linear-gradient(135deg, ${theme.accentStart} 0%, ${theme.accent} 100%)`;
+
+  /** One choice shown on the shelf itself. */
+  function choice<K extends keyof ShelfStyle>(
+    key: K,
+    value: ShelfStyle[K],
+    title: string,
+    patch: Partial<ShelfStyle> = {},
+  ) {
+    const on = style[key] === value;
+    const next = { ...style, ...patch, [key]: value };
+    return (
+      <Option key={String(value)} title={title} on={on} onPress={() => set(next)}>
+        <BookcaseThumb style={next} items={items} height={BOX} />
+      </Option>
+    );
+  }
+  const arrange = (wide: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onArrange}
+      style={({ pressed }) => [
+        styles.banner,
+        wide ? styles.wide : styles.half,
+        { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.75 : 1 },
+      ]}
+    >
+      <Svg
+        width={26}
+        height={26}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={theme.accent}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <Path d={HAND_ICON} />
+      </Svg>
+      <View style={styles.bannerText}>
+        <Text style={styles.bold}>Arrumar</Text>
+        <Text variant="small" color="textMuted" numberOfLines={1}>
+          Arraste com a mão
+        </Text>
+      </View>
+    </Pressable>
+  );
 
   return (
     <Animated.View style={[styles.dock, dock]}>
-      <Glass style={[styles.sheet, { paddingBottom: insets.bottom + spacing[3] }]}>
+      <Glass style={[styles.sheet, { paddingBottom: insets.bottom + spacing[2] }]}>
         <GestureDetector gesture={drag}>
           <Pressable
             accessibilityRole="button"
@@ -136,38 +200,61 @@ export function CustomizeSheet({
             <View style={styles.head}>
               <View style={styles.heading}>
                 <Text variant="heading">Do seu jeito</Text>
-                <Text variant="label" color="textMuted" numberOfLines={1}>
-                  {current
-                    ? current.name
-                    : `${SHELF_COMBINATIONS.toLocaleString("pt-BR")} combinações`}
+                <Text variant="small" color="textMuted" numberOfLines={1}>
+                  {current ? current.name : "Só seu"}
                 </Text>
               </View>
-              {/* Small, beside the title: the room below stays for the options. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Sortear um estilo"
+                onPress={() =>
+                  onChange({
+                    ...randomStyle(style),
+                    decor: style.decor.length > 0 ? style.decor : randomStyle(style).decor,
+                  })
+                }
+                style={({ pressed }) => [
+                  styles.shuffle,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Svg
+                  width={20}
+                  height={20}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={theme.text}
+                  strokeWidth={1.9}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <Path d={SHUFFLE} />
+                </Svg>
+              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Pronto, ficou a minha cara"
                 onPress={onDone}
-                hitSlop={{ top: 4, bottom: 4 }}
                 style={({ pressed }) => [
                   styles.done,
-                  {
-                    backgroundImage: `linear-gradient(135deg, ${theme.accentStart} 0%, ${theme.accent} 100%)`,
-                    opacity: pressed ? 0.85 : 1,
-                  },
+                  { backgroundImage: gradient, opacity: pressed ? 0.85 : 1 },
                 ]}
               >
                 <Text variant="label" color="accentForeground">
-                  ✓ Pronto
+                  Pronto
                 </Text>
               </Pressable>
             </View>
           </Pressable>
         </GestureDetector>
-        <ScrollView
-          horizontal
-          style={styles.tabRow}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabs}
+
+        <View
+          accessibilityRole="tablist"
+          style={[styles.tabs, { borderColor: theme.border, backgroundColor: theme.surface }]}
         >
           {TABS.map((name) => {
             const active = tab === name;
@@ -177,22 +264,20 @@ export function CustomizeSheet({
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 onPress={() => setTab(name)}
-                hitSlop={{ top: 5, bottom: 5 }}
-                style={[
-                  styles.tab,
-                  {
-                    borderColor: active ? theme.accent : theme.border,
-                    backgroundColor: active ? theme.surface : "transparent",
-                  },
-                ]}
+                style={[styles.tab, active && { backgroundColor: theme.glowB }]}
               >
-                <Text variant="label" color={active ? "text" : "textMuted"}>
+                <Text
+                  numberOfLines={1}
+                  allowFontScaling={false}
+                  color={active ? "accentInk" : "textMuted"}
+                  style={styles.tabName}
+                >
                   {name}
                 </Text>
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
 
         <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
           <Animated.View key={tab} entering={FadeIn.duration(180)} style={styles.grid}>
@@ -200,170 +285,77 @@ export function CustomizeSheet({
               SHELF_PRESETS.map((preset) => (
                 <Option
                   key={preset.id}
-                  half
-                  active={current?.id === preset.id}
                   title={preset.name}
                   hint={preset.hint}
+                  on={current?.id === preset.id}
                   onPress={() => onChange(preset.style)}
                 >
-                  <BookcaseThumb style={preset.style} titles={titles} />
+                  <BookcaseThumb style={preset.style} items={items} height={BOX} />
                 </Option>
               ))}
-            {tab === "Modelo" &&
-              SHELF_MODELS.map((model) => (
-                <Option
-                  key={model}
-                  half
-                  active={style.model === model}
-                  title={SHELF_MODEL_LABELS[model].name}
-                  hint={SHELF_MODEL_LABELS[model].hint}
-                  onPress={() => set({ model })}
-                >
-                  <BookcaseThumb style={{ ...style, model }} titles={titles} />
-                </Option>
-              ))}
-            {tab === "Cores" &&
-              SHELF_MATERIALS.map((material) => {
-                const m = shelfMaterials[material];
-                return (
-                  <Option
-                    key={material}
-                    half
-                    active={style.material === material}
-                    title={SHELF_MATERIAL_LABELS[material].name}
-                    hint={SHELF_MATERIAL_LABELS[material].hint}
-                    onPress={() => set({ material })}
-                  >
-                    <View style={styles.swatch}>
-                      <View style={[styles.grow, { backgroundColor: m.room }]} />
-                      <View style={styles.grow}>
-                        <View style={[styles.grow, { backgroundColor: m.side }]} />
-                        <View style={[styles.grow, { backgroundColor: m.back }]} />
-                        <View style={{ height: 12, backgroundColor: m.plank }} />
-                      </View>
-                    </View>
-                  </Option>
-                );
-              })}
-            {tab === "Lombadas" &&
-              SPINE_FINISHES.map((finish) => (
-                <Option
-                  key={finish}
-                  half
-                  boxed
-                  active={style.finish === finish}
-                  title={SPINE_FINISH_LABELS[finish].name}
-                  hint={SPINE_FINISH_LABELS[finish].hint}
-                  onPress={() => set({ finish })}
-                >
-                  <View style={styles.spines}>
-                    {(titles.length > 0 ? titles : ["A", "B", "C", "D", "E", "F"])
-                      .slice(0, 6)
-                      .map((title, i) => {
-                        const size = spineSize(title, null);
-                        return (
-                          <Spine
-                            key={`${title}-${i}`}
-                            title=""
-                            width={Math.round(size.width * 0.55)}
-                            height={Math.round(size.height * 0.42)}
-                            paint={spinePaint(materialOf(style), size.tone, finish)}
-                            finish={finish}
-                          />
-                        );
-                      })}
-                  </View>
-                </Option>
-              ))}
-            {tab === "Arrumar" && (
+            {tab === "Móvel" &&
+              SHELF_MODELS.map((model) => choice("model", model, SHELF_MODEL_LABELS[model].name))}
+            {tab === "Cor" &&
+              SHELF_MATERIALS.map((material) =>
+                choice("material", material, SHELF_MATERIAL_LABELS[material].name),
+              )}
+            {tab === "Livros" && (
               <>
-                <Section label="Como ficam" />
-                {SHELF_LAYOUTS.map((layout) => (
-                  <Option
-                    key={layout}
-                    half
-                    boxed
-                    active={style.layout === layout}
-                    title={SHELF_LAYOUT_LABELS[layout]}
-                    onPress={() => set({ layout })}
-                  >
-                    <LayoutDrawing layout={layout} />
-                  </Option>
-                ))}
-                <Section label="Em que ordem" />
-                {SHELF_SORTS.map((sort) => (
-                  <Option
-                    key={sort}
-                    half
-                    boxed
-                    active={style.sort === sort}
-                    title={SHELF_SORT_LABELS[sort]}
-                    hint={
-                      sort === "manual"
-                        ? "Segure e arraste"
-                        : sort === "rainbow"
-                          ? "Pela cor das capas"
-                          : undefined
-                    }
-                    onPress={() => set({ sort })}
-                  />
-                ))}
+                {arrange(true)}
+                <Section label="Lombada" />
+                {SPINE_FINISHES.map((finish) =>
+                  choice("finish", finish, SPINE_FINISH_LABELS[finish].name),
+                )}
+                <Section label="Posição" />
+                {SHELF_LAYOUTS.map((layout) =>
+                  // By hand, everything stays where the reader put it: choosing a way leaves that.
+                  choice(
+                    "layout",
+                    layout,
+                    SHELF_LAYOUT_LABELS[layout],
+                    style.sort === "manual" && arranged ? { sort: "added" } : {},
+                  ),
+                )}
+                <Section label="Ordem" />
+                {SHELF_SORTS.map((sort) => choice("sort", sort, SHELF_SORT_LABELS[sort]))}
+                <Section label="Por prateleira" />
+                {PER_SHELF.map((perShelf) =>
+                  choice("perShelf", perShelf, PER_SHELF_LABELS[perShelf]),
+                )}
               </>
             )}
-            {tab === "Enfeites" &&
-              SHELF_DECOR.map((item) => {
-                const on = style.decor.includes(item);
-                const progress = decor?.[item];
-                const earned = (progress?.level ?? 0) > 0;
-                return (
-                  <Option
+            {tab === "Enfeites" && (
+              <>
+                {arrange(true)}
+                <Section label="Seus enfeites" />
+                {owned.map((item) => (
+                  <DecorOption
                     key={item}
-                    half
-                    boxed
-                    active={on}
-                    checkbox
-                    title={SHELF_DECOR_LABELS[item]}
-                    hint={
-                      progress
-                        ? earned
-                          ? progress.earned
-                          : `${progress.hint} · ${progress.done} de ${progress.target}`
-                        : undefined
-                    }
+                    decor={item}
+                    on={style.decor.includes(item)}
+                    progress={decor?.[item]}
                     onPress={() => onChange(toggleDecor(style, item))}
-                  >
-                    <View style={[styles.object, { opacity: on ? 1 : 0.45 }]}>
-                      <DecorPiece decor={item} still level={progress?.level ?? 0} />
-                    </View>
-                    {progress && (
-                      <View style={[styles.track, { backgroundColor: theme.surfaceMuted }]}>
-                        <View
-                          style={{
-                            width: `${Math.round((progress.done / progress.target) * 100)}%`,
-                            height: 4,
-                            borderRadius: 2,
-                            backgroundImage: `linear-gradient(90deg, ${theme.accentStart} 0%, ${theme.accent} 100%)`,
-                          }}
-                        />
-                      </View>
-                    )}
-                  </Option>
-                );
-              })}
+                  />
+                ))}
+                {style.model === "arch" && (
+                  <>
+                    <Section label="No arco" />
+                    {ARCH_TRIMS.map((trim) => choice("trim", trim, ARCH_TRIM_LABELS[trim]))}
+                  </>
+                )}
+                {style.model === "library" && (
+                  <>
+                    <Section label="Escada" />
+                    {choice("ladder", true, "Com escada")}
+                    {choice("ladder", false, "Sem escada")}
+                  </>
+                )}
+                <Section label="Na prateleira" />
+                {strings.map((string) => choice("string", string, SHELF_STRING_LABELS[string]))}
+              </>
+            )}
             {tab === "Luz" &&
-              SHELF_LIGHTS.map((light) => (
-                <Option
-                  key={light}
-                  half
-                  boxed
-                  active={style.light === light}
-                  title={SHELF_LIGHT_LABELS[light].name}
-                  hint={SHELF_LIGHT_LABELS[light].hint}
-                  onPress={() => set({ light })}
-                >
-                  <View style={[styles.light, { backgroundImage: lights[light] }]} />
-                </Option>
-              ))}
+              SHELF_LIGHTS.map((light) => choice("light", light, SHELF_LIGHT_LABELS[light].name))}
           </Animated.View>
         </ScrollView>
       </Glass>
@@ -374,184 +366,196 @@ export function CustomizeSheet({
 function Section({ label }: { label: string }) {
   return (
     <View style={styles.section}>
-      <Text variant="label" color="textMuted">
-        {label}
-      </Text>
+      <Text style={styles.bold}>{label}</Text>
     </View>
   );
 }
 
-/** One choice: a drawing (optional), its name and a hint. */
+/** One choice: its picture and its name. */
 function Option({
   title,
   hint,
-  active,
-  half,
-  boxed,
+  on,
   checkbox,
   onPress,
   children,
 }: {
   title: string;
+  /** Only read out loud. */
   hint?: string;
-  active: boolean;
-  half?: boolean;
-  /** On a card (spines, objects): the ring goes around the card. */
-  boxed?: boolean;
+  on: boolean;
   checkbox?: boolean;
   onPress: () => void;
-  children?: ReactNode;
+  children: ReactNode;
 }) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole={checkbox ? "checkbox" : "radio"}
-      accessibilityState={checkbox ? { checked: active } : { selected: active }}
+      accessibilityState={checkbox ? { checked: on } : { selected: on }}
       accessibilityLabel={hint ? `${title}. ${hint}` : title}
       onPress={onPress}
-      style={({ pressed }) => [
-        half ? styles.half : styles.full,
-        boxed && [
-          styles.boxed,
-          {
-            backgroundColor: theme.surface,
-            borderColor: active ? theme.accent : theme.border,
-            borderWidth: active ? 2 : 1,
-          },
-        ],
-        { opacity: pressed ? 0.75 : 1 },
-      ]}
+      style={({ pressed }) => [styles.option, { opacity: pressed ? 0.75 : 1 }]}
     >
-      {children && (
+      <View>
+        {children}
         <View
-          style={
-            !boxed && {
-              borderRadius: 14,
-              borderWidth: 2,
-              borderColor: active ? theme.accent : "transparent",
-              overflow: "hidden",
-            }
-          }
-        >
-          {children}
-        </View>
-      )}
-      <Text style={styles.optionTitle}>{title}</Text>
-      {hint && (
-        <Text variant="small" color="textMuted">
-          {hint}
-        </Text>
-      )}
+          pointerEvents="none"
+          style={[
+            styles.ring,
+            { borderColor: on ? theme.accent : theme.border, borderWidth: on ? 3 : 1 },
+          ]}
+        />
+        {on && (
+          <View style={[styles.tick, { backgroundColor: theme.accent }]}>
+            <Icon name="check" size={14} color="accentForeground" />
+          </View>
+        )}
+      </View>
+      <Text
+        numberOfLines={1}
+        color={on ? "accentInk" : "text"}
+        style={styles.optionName}
+        maxFontSizeMultiplier={1.2}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }
 
-function LayoutDrawing({ layout }: { layout: (typeof SHELF_LAYOUTS)[number] }) {
+/** An object to put on the shelf or away, with how far the reading is from bringing it alive. */
+function DecorOption({
+  decor,
+  on,
+  progress,
+  onPress,
+}: {
+  decor: ShelfDecor;
+  on: boolean;
+  progress?: DecorProgress;
+  onPress: () => void;
+}) {
   const theme = useTheme();
-  const tones = [theme.accentStart, theme.accent, theme.gold, theme.success];
-  const shapes =
-    layout === "covers"
-      ? [
-          { w: 18, h: 27 },
-          { w: 18, h: 27 },
-          { w: 18, h: 27 },
-        ]
-      : layout === "mixed"
-        ? [
-            { w: 7, h: 34 },
-            { w: 18, h: 27 },
-            { w: 20, h: 8 },
-            { w: 7, h: 32, lean: true },
-          ]
-        : layout === "stacks"
-          ? [
-              { w: 7, h: 34 },
-              { w: 9, h: 30 },
-              { w: 22, h: 8 },
-              { w: 7, h: 32, lean: true },
-            ]
-          : [
-              { w: 7, h: 34 },
-              { w: 9, h: 30 },
-              { w: 6, h: 36 },
-              { w: 8, h: 32 },
-              { w: 7, h: 28 },
-            ];
+  const hint =
+    progress &&
+    (progress.level > 0
+      ? progress.earned
+      : `${progress.hint}: ${progress.done} de ${progress.target}`);
   return (
-    <View style={[styles.drawing, { borderBottomColor: theme.edge }]}>
-      {shapes.map((shape, i) => (
-        <View
-          key={i}
-          style={{
-            width: shape.w,
-            height: shape.h,
-            borderRadius: 2,
-            backgroundColor: tones[i % tones.length],
-            transform: "lean" in shape ? [{ rotate: "-12deg" }] : undefined,
-            transformOrigin: "left bottom",
-          }}
-        />
-      ))}
-    </View>
+    <Option title={SHELF_DECOR_LABELS[decor]} hint={hint} on={on} checkbox onPress={onPress}>
+      <View style={[styles.decor, { backgroundColor: theme.surface }]}>
+        <Image source={DECOR_PICTURES[decor]} style={styles.picture} contentFit="contain" />
+        {progress && (
+          <View style={[styles.track, { backgroundColor: theme.surfaceMuted }]}>
+            <View
+              style={[
+                styles.fill,
+                {
+                  width: `${Math.round((progress.done / progress.target) * 100)}%`,
+                  backgroundImage: `linear-gradient(90deg, ${theme.accentStart} 0%, ${theme.accent} 100%)`,
+                },
+              ]}
+            />
+          </View>
+        )}
+      </View>
+    </Option>
   );
 }
 
+/** Height of a choice's picture. */
+const BOX = 94;
+
 const styles = StyleSheet.create({
   dock: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20 },
-  handle: { gap: spacing[3], paddingTop: spacing[2], paddingBottom: spacing[1] },
+  handle: { gap: spacing[2], paddingTop: spacing[2] },
   sheet: {
     flex: 1,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
-    gap: spacing[3],
+    gap: spacing[2],
   },
   grabber: { width: 40, height: 5, borderRadius: 3, alignSelf: "center" },
   head: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing[3],
+    gap: spacing[2],
     paddingHorizontal: spacing[5],
   },
-  heading: { flex: 1, minWidth: 0, gap: 2 },
-  tabs: { gap: spacing[2], paddingHorizontal: spacing[5] },
-  tabRow: { flexGrow: 0, flexShrink: 0 },
-  tab: {
-    height: 34,
-    justifyContent: "center",
-    paddingHorizontal: spacing[4],
-    borderRadius: radius.full,
-    borderWidth: 1,
-  },
-  body: { flex: 1 },
-  bodyContent: { paddingHorizontal: spacing[5], paddingBottom: spacing[3] },
-  grid: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing[3], rowGap: spacing[4] },
-  half: { width: "47.5%", gap: 2 },
-  full: { width: "100%", gap: 2 },
-  boxed: { borderRadius: radius.md, padding: spacing[3], alignItems: "center" },
-  optionTitle: { fontWeight: "700", fontSize: 16, marginTop: spacing[1] },
-  section: { width: "100%" },
-  swatch: { height: 88, flexDirection: "row" },
-  grow: { flex: 1 },
-  spines: { height: 66, flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  object: { height: 64, justifyContent: "flex-end", transform: [{ scale: 0.8 }] },
-  track: { width: 96, height: 4, borderRadius: 2, marginTop: 6, overflow: "hidden" },
-  light: { width: "100%", height: 72, borderRadius: 10 },
-  drawing: {
+  heading: { flex: 1, minWidth: 0 },
+  shuffle: {
+    width: 44,
     height: 44,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 2,
-    borderBottomWidth: 3,
-    paddingHorizontal: 4,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   done: {
-    height: 40,
-    paddingHorizontal: spacing[4],
+    height: 44,
+    paddingHorizontal: spacing[5],
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
+  tabs: {
+    flexDirection: "row",
+    marginHorizontal: spacing[3],
+    padding: 3,
+    borderWidth: 1,
+    borderRadius: radius.full,
+  },
+  tab: {
+    flexGrow: 1,
+    height: 40,
+    paddingHorizontal: 6,
+    borderRadius: radius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabName: { fontFamily: Fonts.sansBold, fontSize: 13 },
+  body: { flex: 1 },
+  bodyContent: { paddingHorizontal: spacing[4], paddingVertical: spacing[1] },
+  grid: { flexDirection: "row", flexWrap: "wrap", columnGap: "2.6%", rowGap: spacing[3] },
+  section: { width: "100%", marginTop: spacing[1], marginBottom: -4 },
+  bold: { fontFamily: Fonts.sansHeavy },
+  banner: {
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing[3],
+    paddingHorizontal: spacing[3],
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  wide: { width: "100%" },
+  half: { width: "48.7%" },
+  bannerText: { flex: 1, minWidth: 0 },
+  option: { width: "23%", gap: 4, alignItems: "stretch" },
+  optionName: { fontFamily: Fonts.sansBold, fontSize: 12.5, textAlign: "center" },
+  ring: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: 14 },
+  tick: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  decor: {
+    height: BOX,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 8,
+    gap: 6,
+  },
+  picture: { flex: 1, alignSelf: "stretch" },
+  track: { width: "80%", height: 4, borderRadius: 2, overflow: "hidden" },
+  fill: { height: 4, borderRadius: 2 },
 });

@@ -1,4 +1,4 @@
-import type { ShelfStyle } from "@grimo/core";
+import { DEFAULT_SHELF_STYLE, type ShelfStyle } from "@grimo/core";
 import jpeg from "jpeg-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
@@ -191,6 +191,7 @@ describe("a whole shelf from the profile", () => {
 
 describe("how a shelf looks", () => {
   const acervo: ShelfStyle = {
+    ...DEFAULT_SHELF_STYLE,
     model: "library",
     material: "walnut",
     finish: "leather",
@@ -273,6 +274,82 @@ describe("how a shelf looks", () => {
     await expect(bia.as.mutation(api.bookshelves.setOrder, { id, entryIds: [] })).rejects.toThrow(
       /Estante/,
     );
+  });
+
+  it("keeps where the reader put each thing, and only what is theirs", async () => {
+    const t = newTest();
+    const rafa = await reader(t, "rafa");
+    const bia = await reader(t, "bia");
+    const [a, b] = [await shelve(rafa, 1), await shelve(rafa, 2, "want_to_read")];
+    const stranger = await shelve(bia, 3);
+    const { id } = await rafa.as.mutation(api.bookshelves.create, {
+      name: "Física",
+      isPublic: true,
+      entryIds: [a, b],
+      style: DEFAULT_SHELF_STYLE,
+    });
+    const arrangement = {
+      width: 320,
+      cells: 1,
+      poses: { [a]: "lying" as const, [stranger]: "cover" as const },
+      shelves: [
+        [
+          { x: 10, items: [a, "decor:cat"] },
+          { x: 200, items: [stranger] },
+        ],
+        [{ x: 30, items: [b, "decor:nothing"] }],
+      ],
+    };
+    const kept = {
+      width: 320,
+      cells: 1,
+      poses: { [a]: "lying" },
+      shelves: [[{ x: 10, items: [a, "decor:cat"] }], [{ x: 30, items: [b] }]],
+    };
+    const arrange = { id, style: DEFAULT_SHELF_STYLE, arrangement };
+    await expect(bia.as.mutation(api.bookshelves.arrange, arrange)).rejects.toThrow(/Estante/);
+    await rafa.as.mutation(api.bookshelves.arrange, arrange);
+    await rafa.as.mutation(api.bookshelves.arrange, { ...arrange, id: undefined });
+    const mine = await rafa.as.query(api.bookshelves.mine, {});
+    expect(mine.items[0]).toMatchObject({
+      arrangement: kept,
+      style: { sort: "manual", decor: ["cat"] },
+    });
+    expect(mine.all.arrangement).toEqual(kept);
+
+    // On the profile, others see it without "Quero ler".
+    const seen = await bia.as.query(api.bookshelves.profileShelf, { username: "rafa", shelf: id });
+    expect(seen.arrangement?.shelves).toEqual([[{ x: 10, items: [a, "decor:cat"] }], []]);
+
+    const copy = await rafa.as.mutation(api.bookshelves.duplicate, { id });
+    const gone = await rafa.as.mutation(api.bookshelves.remove, { id });
+    expect(gone.arrangement).toEqual(kept);
+    const left = (await rafa.as.query(api.bookshelves.mine, {})).items;
+    expect(left).toMatchObject([{ id: copy.id, arrangement: kept }]);
+
+    const data = await rafa.as.action(api.account.exportData, {});
+    expect(data.shelfArrangements).toEqual([
+      { shelf: null, boards: [["Livro 1", "decor:cat"], ["Livro 2"]] },
+      { shelf: "Física (cópia)", boards: [["Livro 1", "decor:cat"], ["Livro 2"]] },
+    ]);
+    await t.run((ctx) => onAccountDeleted(ctx, "auth-rafa"));
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("shelfArrangements").collect())).toEqual([]);
+  });
+
+  it("an older app's style leaves the newer layers as they are", async () => {
+    const t = newTest();
+    const rafa = await reader(t, "rafa");
+    const { perShelf, trim, ladder, string, ...older } = DEFAULT_SHELF_STYLE;
+    await rafa.as.mutation(api.bookshelves.setStyle, {
+      style: { ...DEFAULT_SHELF_STYLE, perShelf: "full", ladder: false },
+    });
+    await rafa.as.mutation(api.bookshelves.setStyle, { style: { ...older, material: "oak" } });
+    expect((await rafa.as.query(api.bookshelves.mine, {})).all.style).toMatchObject({
+      perShelf: "full",
+      ladder: false,
+      material: "oak",
+    });
   });
 
   it("counts what the objects earn: the plant grows, the candle waits for the goal", async () => {

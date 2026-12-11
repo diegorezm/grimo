@@ -2,10 +2,10 @@ import {
   type MyShelf,
   type ShelfItem,
   toast,
+  useArrangeShelf,
   useCreateShelf,
   useMyShelves,
   useRemoveShelf,
-  useSetShelfOrder,
   useSetShelfPublic,
   useSetShelfStyle,
   useShelf,
@@ -13,20 +13,27 @@ import {
   useShelfScreenStore,
 } from "@grimo/client";
 import {
+  addItem,
   countByShelf,
   DEFAULT_SHELF_STYLE,
   type DecorLevels,
+  decorItem,
+  decorOnShelves,
+  FREE_DECOR,
   GENRE_LABELS,
   type Genre,
+  itemsOn,
+  layoutBookcase,
   matchesShelfFilter,
-  moveInOrder,
   SHELF_LABELS,
   SHELF_MATERIAL_LABELS,
   SHELF_MODEL_LABELS,
   SHELF_STATUSES,
+  type ShelfArrangement,
+  type ShelfDecor,
   type ShelfStyle,
   sameStyle,
-  shelfOrderOf,
+  shelfPlan,
 } from "@grimo/core";
 import { useIsFocused } from "expo-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -60,11 +67,13 @@ import { radius, spacing } from "@/constants/theme";
 import { useShelfNaming } from "@/features/books";
 import { useTheme } from "@/hooks/use-theme";
 import { useFirstVisit } from "@/lib/motion";
-import { Bookcase } from "../bookcase/bookcase";
 import { materialOf } from "../bookcase/look";
+import { bookRow } from "../bookcase/piece";
 import { BookcaseThumb } from "../bookcase/thumb";
+import { ArrangeTray, useTrayHeight } from "./arrange-tray";
 import { BookPeek } from "./book-peek";
 import { CustomizeSheet, useCustomizeSheetHeights } from "./customize-sheet";
+import { ShelfPage } from "./shelf-page";
 import { ShelfieSheet } from "./shelfie-sheet";
 
 /** One page of the pager: "Todos os meus livros" (no id) or a shelf you made. */
@@ -74,6 +83,8 @@ interface Page {
   style: ShelfStyle;
   /** The reader's own order of its books ("Do meu jeito"). */
   order: string[];
+  /** Where the reader put each thing, when they arranged it by hand. */
+  arrangement: ShelfArrangement | null;
   shelf: MyShelf | null;
   items: ShelfItem[];
 }
@@ -86,12 +97,9 @@ const PAGE_GAP = 6;
 /** Seen from afar (a pinch): the bookcase at this scale, so more shelves fit. */
 const FAR = 0.6;
 
-const bookOf = (row: ShelfItem) => ({
-  key: row.entry.id,
-  title: row.book.title,
-  pageCount: row.book.pageCount,
-  color: row.spine?.base,
-});
+/** The order of a shelf's books: as arranged by hand, or the order made before that existed. */
+const orderOf = ({ arrangement, order }: Page) =>
+  arrangement ? itemsOn(arrangement.shelves) : order;
 
 const booksLabel = (n: number) => `${n} ${n === 1 ? "livro" : "livros"}`;
 
@@ -115,7 +123,7 @@ export function ShelfBoard() {
   const { shelfId, filter, selecting, selected, pickingFor } = store;
   const naming = useShelfNaming();
   const setStyle = useSetShelfStyle();
-  const setOrder = useSetShelfOrder();
+  const arrange = useArrangeShelf();
   const decor = useShelfDecor().data?.progress;
   const decorLevels = useMemo(
     () =>
@@ -125,12 +133,14 @@ export function ShelfBoard() {
       ) as DecorLevels),
     [decor],
   );
-  // "Arrumar com a mão": the order being made (entry ids) and the steps to undo.
-  const [arranging, setArranging] = useState<string[] | null>(null);
-  const [undo, setUndo] = useState<string[][]>([]);
-  const [dragging, setDragging] = useState(false);
+  // "Arrumar com a mão": where things are now, and the steps to undo.
+  const [arranging, setArranging] = useState<{
+    now: ShelfArrangement;
+    past: ShelfArrangement[];
+  } | null>(null);
+  const [hold, setHold] = useState<{ away: boolean } | null>(null);
+  const sight = useRef(0);
   const [far, setFar] = useState(false);
-  const [tall, setTall] = useState<Record<string, number>>({});
   const [sharing, setSharing] = useState(false);
   const focused = useIsFocused();
   const reduceMotion = useReducedMotion();
@@ -152,6 +162,7 @@ export function ShelfBoard() {
         name: "Todos os meus livros",
         style: mine.data?.all?.style ?? DEFAULT_SHELF_STYLE,
         order: mine.data?.all?.order ?? [],
+        arrangement: mine.data?.all?.arrangement ?? null,
         shelf: null,
         items: visible(rows),
       },
@@ -160,6 +171,7 @@ export function ShelfBoard() {
         name: shelf.name,
         style: shelf.style ?? DEFAULT_SHELF_STYLE,
         order: shelf.order ?? [],
+        arrangement: shelf.arrangement ?? null,
         shelf,
         items: visible(rows.filter((row) => row.entry.tagIds.includes(shelf.id))),
       })),
@@ -170,7 +182,10 @@ export function ShelfBoard() {
     pages.findIndex((page) => page.id === shelfId),
   );
   const page = pages[index]!;
-  const inPage = page.id ? rows.filter((row) => row.entry.tagIds.includes(page.id!)) : rows;
+  const inPage = useMemo(
+    () => (page.id ? rows.filter((row) => row.entry.tagIds.includes(page.id!)) : rows),
+    [rows, page.id],
+  );
   const counts = countByShelf(inPage.map(({ entry }) => entry));
   const activeFilters = filter.statuses.length + filter.genres.length;
   const allPicked =
@@ -207,6 +222,7 @@ export function ShelfBoard() {
   // sheet, and only the header fades away.
   const top = insets.top + HEADER;
   const sheetHeights = useCustomizeSheetHeights();
+  const trayHeight = useTrayHeight();
   const fade = useSharedValue(0);
   useEffect(() => {
     fade.value = withTiming(editing ? 1 : 0, { duration: 200 });
@@ -234,34 +250,57 @@ export function ShelfBoard() {
     setEditing(null);
   }
 
+  // What the shelf looks like while it is arranged by hand.
+  const handStyle = useMemo<ShelfStyle>(
+    () => ({
+      ...page.style,
+      sort: "manual",
+      decor: arranging ? decorOnShelves(arranging.now) : page.style.decor,
+    }),
+    [page.style, arranging],
+  );
+  const owned: readonly ShelfDecor[] = FREE_DECOR;
+
   function startArranging() {
+    const style = editing ?? page.style;
+    if (editing) doneEditing();
     store.clearFilter();
     store.setSelecting(false);
-    setArranging(shelfOrderOf(inPage.map(bookOf), page.style, page.order));
-    setUndo([]);
+    setFar(false);
+    // From what the shelf looks like now.
+    const { order, arrangement } = page;
+    const shown = layoutBookcase(inPage.map(bookRow), style, pageWidth, { order, arrangement });
+    setArranging({ now: shown.arrangement, past: [] });
   }
 
-  function moveBook(key: string, before: string | null) {
+  function rearrange(next: ShelfArrangement) {
+    if (arranging) setArranging({ now: next, past: [...arranging.past, arranging.now] });
+  }
+
+  /** Puts an object on the shelf, near what is on the screen. */
+  function putDecor(decor: ShelfDecor) {
     if (!arranging) return;
-    const next = moveInOrder(arranging, key, before);
-    if (next.every((id, i) => id === arranging[i])) return;
-    setUndo([...undo, arranging]);
-    setArranging(next);
+    const plan = shelfPlan(inPage.map(bookRow), handStyle, pageWidth);
+    const { cells } = plan.geometry;
+    const from = Math.floor(sight.current / (cells > 1 ? 145 : 210)) * cells;
+    rearrange(addItem(plan, arranging.now, decorItem(decor), from));
+  }
+
+  function fillShelf(patch: Partial<ShelfStyle>) {
+    const style = { ...handStyle, ...patch };
+    rearrange(layoutBookcase(inPage.map(bookRow), style, pageWidth).arrangement);
   }
 
   function doneArranging() {
-    if (arranging && undo.length > 0) {
-      const id = page.id ?? undefined;
-      const failed = { onError: (error: unknown) => toast.failed(error) };
-      setOrder.mutate({ id, entryIds: arranging }, failed);
-      if (page.style.sort !== "manual") {
-        setStyle.mutate({ id, style: { ...page.style, sort: "manual" } }, failed);
-      }
+    if (arranging && arranging.past.length > 0) {
+      arrange.mutate(
+        { id: page.id ?? undefined, style: page.style, arrangement: arranging.now },
+        { onError: (error) => toast.failed(error) },
+      );
       toast.saved("Estante arrumada do seu jeito");
     }
     setArranging(null);
-    setUndo([]);
-    setDragging(false);
+    setHold(null);
   }
 
   // Two fingers apart or together: the bookcase from near or from afar.
@@ -320,82 +359,49 @@ export function ShelfBoard() {
             }}
             renderItem={({ item, index: i }) => {
               const active = i === index;
-              const sorting = active && arranging !== null;
-              const base = active && editing ? editing : item.style;
-              const style = sorting ? { ...base, sort: "manual" as const } : base;
-              const key = item.id ?? "all";
-              const scaled = zoom !== 1;
+              const hand = active ? arranging : null;
               return (
-                <ScrollView
-                  style={{ width: pageWidth, backgroundColor: materialOf(style).room }}
-                  showsVerticalScrollIndicator={false}
-                  contentInsetAdjustmentBehavior="never"
-                  scrollEnabled={!dragging}
-                  contentContainerStyle={
-                    active && editing
-                      ? { paddingBottom: sheetHeights.compact - insets.bottom }
-                      : undefined
+                <ShelfPage
+                  key={active ? `${item.id}-${landing}` : (item.id ?? "all")}
+                  width={pageWidth}
+                  height={height}
+                  top={top}
+                  bottom={insets.bottom + 40}
+                  zoom={zoom}
+                  touchable={!(active && editing)}
+                  room={
+                    active && editing ? sheetHeights.compact - insets.bottom : hand ? trayHeight : 0
                   }
-                >
-                  {/* From afar the bookcase is drawn wider and scaled down to the page. */}
-                  <View
-                    pointerEvents={active && editing ? "none" : "auto"}
-                    style={
-                      scaled
-                        ? { height: (tall[key] ?? height / zoom) * zoom, overflow: "hidden" }
-                        : undefined
+                  items={hand ? inPage : item.items}
+                  style={hand ? handStyle : active && editing ? editing : item.style}
+                  order={orderOf(item)}
+                  // With filters on, the books left close ranks.
+                  arrangement={hand ? hand.now : activeFilters > 0 ? null : item.arrangement}
+                  arrange={
+                    hand && {
+                      trayTop: height - trayHeight,
+                      onChange: rearrange,
+                      onHold: (next) => setHold((was) => (was?.away === next?.away ? was : next)),
+                      onRefuse: () => toast.info("Não cabe assim nessa prateleira"),
                     }
-                  >
-                    <View
-                      onLayout={
-                        scaled
-                          ? ({ nativeEvent }) => {
-                              const measured = Math.round(nativeEvent.layout.height);
-                              if (tall[key] !== measured) setTall({ ...tall, [key]: measured });
-                            }
-                          : undefined
-                      }
-                      style={
-                        scaled
-                          ? {
-                              width: pageWidth / zoom,
-                              transform: [{ scale: zoom }],
-                              transformOrigin: "left top",
-                            }
-                          : undefined
-                      }
-                    >
-                      <Bookcase
-                        key={active ? `${item.id}-${landing}` : key}
-                        items={item.items}
-                        style={style}
-                        order={sorting ? arranging : item.order}
-                        decorLevels={decorLevels}
-                        tilt={active ? tilt : undefined}
-                        width={pageWidth / zoom}
-                        minHeight={height / zoom}
-                        top={top / zoom}
-                        bottom={(insets.bottom + 40) / zoom}
-                        name={item.name}
-                        selecting={active && selecting}
-                        selected={selected}
-                        arranging={sorting}
-                        onMove={moveBook}
-                        onDragging={setDragging}
-                        animate={active && (firstVisit || landing > 0)}
-                        empty={emptyFor(item)}
-                        onPress={(row) =>
-                          selecting ? store.toggleSelected(row.entry.id) : setPeek(row)
-                        }
-                        onLongPress={(row) =>
-                          selecting
-                            ? store.toggleSelected(row.entry.id)
-                            : store.startSelecting(row.entry.id)
-                        }
-                      />
-                    </View>
-                  </View>
-                </ScrollView>
+                  }
+                  onSight={(y) => {
+                    if (active) sight.current = y;
+                  }}
+                  decorLevels={decorLevels}
+                  tilt={active ? tilt : undefined}
+                  name={item.name}
+                  selecting={active && selecting}
+                  selected={selected}
+                  animate={active && (firstVisit || landing > 0)}
+                  empty={emptyFor(item)}
+                  onPress={(row) => (selecting ? store.toggleSelected(row.entry.id) : setPeek(row))}
+                  onLongPress={(row) =>
+                    selecting
+                      ? store.toggleSelected(row.entry.id)
+                      : store.startSelecting(row.entry.id)
+                  }
+                />
               );
             }}
           />
@@ -411,10 +417,11 @@ export function ShelfBoard() {
             <Button
               variant="ghost"
               title="Desfazer"
-              disabled={undo.length === 0}
+              disabled={arranging.past.length === 0}
               onPress={() => {
-                setArranging(undo[undo.length - 1] ?? arranging);
-                setUndo(undo.slice(0, -1));
+                const past = arranging.past.slice(0, -1);
+                const now = arranging.past[arranging.past.length - 1];
+                if (now) setArranging({ now, past });
               }}
             />
             <Text variant="title" style={styles.center}>
@@ -475,7 +482,7 @@ export function ShelfBoard() {
               shelf={page.shelf}
               naming={naming}
               far={far}
-              canArrange={inPage.length > 1}
+              canArrange={inPage.length > 0}
               onArrange={startArranging}
               onShare={() => setSharing(true)}
               onZoom={() => setFar(!far)}
@@ -489,9 +496,11 @@ export function ShelfBoard() {
             </RoundButton>
           </View>
         )}
-        {arranging && (
+        {arranging && arranging.past.length === 0 && !hold && (
           <Glass style={styles.note}>
-            <Text variant="small">Segure um livro e arraste até o lugar dele.</Text>
+            <Text variant="small">
+              Segure um livro ou enfeite e arraste. Toque num livro para virar.
+            </Text>
           </Glass>
         )}
         {picking && (
@@ -553,10 +562,23 @@ export function ShelfBoard() {
       {editing && (
         <CustomizeSheet
           style={editing}
-          titles={inPage.slice(0, 15).map((row) => row.book.title)}
+          items={inPage}
           decor={decor}
+          owned={owned}
+          strings={["none", "lights"]}
+          arranged={page.arrangement !== null}
           onChange={changeStyle}
+          onArrange={startArranging}
           onDone={doneEditing}
+        />
+      )}
+
+      {arranging && (
+        <ArrangeTray
+          away={owned.filter((decor) => !handStyle.decor.includes(decor))}
+          hold={hold}
+          onPut={putDecor}
+          onFill={fillShelf}
         />
       )}
 
@@ -584,7 +606,7 @@ export function ShelfBoard() {
               >
                 <BookcaseThumb
                   style={item.style}
-                  titles={item.items.slice(0, 15).map((row) => row.book.title)}
+                  items={item.items}
                   height={104}
                   ring={active ? theme.accent : undefined}
                 />
@@ -821,13 +843,19 @@ function BoardMenu({
         style: "destructive",
         onPress: () =>
           remove.mutate(shelf.id, {
-            onSuccess: ({ entryIds, name, style }) => {
+            onSuccess: ({ entryIds, name, style, arrangement }) => {
               store.openShelf(null);
               toast.saved(`Estante ${name} apagada. Os livros continuam nas suas leituras.`, {
                 label: "Desfazer",
                 run: () =>
                   create.mutate(
-                    { name, isPublic: shelf.isPublic, entryIds, style },
+                    {
+                      name,
+                      isPublic: shelf.isPublic,
+                      entryIds,
+                      style,
+                      ...(arrangement ? { arrangement } : {}),
+                    },
                     {
                       onSuccess: ({ id }) => store.openShelf(id),
                       onError: (error) => toast.failed(error),

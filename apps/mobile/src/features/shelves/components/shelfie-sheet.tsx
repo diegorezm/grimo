@@ -1,5 +1,5 @@
 import { type ShelfItem, toast, useMe } from "@grimo/client";
-import type { DecorLevels, ShelfStyle } from "@grimo/core";
+import type { DecorLevels, ShelfArrangement, ShelfStyle } from "@grimo/core";
 import * as Sharing from "expo-sharing";
 import { type ComponentRef, useRef, useState } from "react";
 import {
@@ -40,7 +40,13 @@ export function ShelfieSheet({
   onClose,
 }: {
   /** The shelf to share; null: closed. */
-  shelf: { name: string; items: ShelfItem[]; style: ShelfStyle; order: readonly string[] } | null;
+  shelf: {
+    name: string;
+    items: ShelfItem[];
+    style: ShelfStyle;
+    order: readonly string[];
+    arrangement: ShelfArrangement | null;
+  } | null;
   decorLevels?: DecorLevels;
   readThisYear: number;
   onClose: () => void;
@@ -132,13 +138,14 @@ export function ShelfieSheet({
                     items={shelf.items}
                     style={shelf.style}
                     order={shelf.order}
+                    arrangement={shelf.arrangement}
                     decorLevels={decorLevels}
                     width={WIDTH}
                     minHeight={format.height - FOOT}
                     top={20}
                     bottom={0}
                     name={shelf.name}
-                    onPress={() => {}}
+                    still
                   />
                 </View>
                 <View style={[styles.foot, { backgroundColor: material.side }]}>
