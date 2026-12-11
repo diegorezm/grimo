@@ -9,6 +9,7 @@ export * from "./objects";
 export * from "./paint";
 export * from "./palette";
 export * from "./schemas";
+export * from "./shop";
 export * from "./spine";
 export * from "./style";
 export * from "./transition";

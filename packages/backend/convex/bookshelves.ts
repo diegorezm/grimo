@@ -8,15 +8,17 @@ import {
   MAX_BULK_BOOKS,
   MAX_SHELVES,
   MAX_SHELVES_PER_BOOK,
+  ownedDecor,
   PUBLIC_SHELF_STATUSES,
   pruneArrangement,
-  SHELF_DECOR,
   type ShelfArrangement,
+  type ShelfDecor,
   type ShelfStatus,
   shelfArrangementSchema,
   shelfNameSchema,
   shelfStyleOf,
   shelfStyleSchema,
+  withOwned,
   yearOf,
 } from "@grimo/core";
 import { v } from "convex/values";
@@ -24,6 +26,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { decorFactsOf } from "./model/decor";
 import { appError, notFound, parse } from "./model/errors";
+import { ownedBy } from "./model/leaves";
 import { getViewer, readerByUsername, requireViewer, timeZoneOf } from "./model/readers";
 import { canSeeReader, hasBlocked } from "./model/safety";
 import { withBooks } from "./model/shelves";
@@ -87,6 +90,12 @@ async function saveArrangement(
   }
 }
 
+/** Whether something of an arrangement is the reader's: one of their books or objects. */
+function isOwn(id: string, books: ReadonlySet<string>, decor: readonly ShelfDecor[]) {
+  const object = decorOfItem(id);
+  return object ? decor.includes(object) : books.has(id);
+}
+
 /** A name free among the reader's shelves (case-insensitive). */
 async function assertFreeName(
   ctx: MutationCtx,
@@ -117,7 +126,9 @@ async function newShelf(
     name,
     isPublic,
     createdAt: Date.now(),
-    ...(style ? { style: parse(shelfStyleSchema, style) } : {}),
+    ...(style
+      ? { style: withOwned(parse(shelfStyleSchema, style), await ownedBy(ctx, viewer._id)) }
+      : {}),
   });
 }
 
@@ -225,12 +236,13 @@ export const create = mutation({
     await setOnShelf(ctx, entries, id, true);
     if (arrangement) {
       const own = new Set(entryIds);
+      const decor = ownedDecor(await ownedBy(ctx, viewer._id));
       await saveArrangement(
         ctx,
         viewer._id,
         id,
         pruneArrangement(parse(shelfArrangementSchema, arrangement), (item) =>
-          decorOfItem(item) ? true : own.has(item),
+          isOwn(item, own, decor),
         ),
       );
     }
@@ -268,7 +280,10 @@ export const setStyle = mutation({
     const shelf = args.id === undefined ? null : await ownShelf(ctx, viewer, args.id);
     // An older app doesn't know the newer layers: they stay as they are.
     const was = shelfStyleOf(shelf ? shelf.style : viewer.shelfStyle);
-    const style = parse(shelfStyleSchema, { ...was, ...args.style });
+    const style = withOwned(
+      parse(shelfStyleSchema, { ...was, ...args.style }),
+      await ownedBy(ctx, viewer._id),
+    );
     if (shelf) await ctx.db.patch(shelf._id, { style });
     else await ctx.db.patch(viewer._id, { shelfStyle: style });
     return null;
@@ -285,15 +300,19 @@ export const arrange = mutation({
     const viewer = await requireViewer(ctx);
     const shelf = args.id === undefined ? null : await ownShelf(ctx, viewer, args.id);
     const mine = new Set<string>((await entriesOf(ctx, viewer._id)).map((entry) => entry._id));
-    const arrangement = pruneArrangement(parse(shelfArrangementSchema, args.arrangement), (id) => {
-      const decor = decorOfItem(id);
-      return decor ? SHELF_DECOR.includes(decor) : mine.has(id);
-    });
-    const style = parse(shelfStyleSchema, {
-      ...args.style,
-      sort: "manual",
-      decor: decorOnShelves(arrangement),
-    });
+    const owned = await ownedBy(ctx, viewer._id);
+    const decor = ownedDecor(owned);
+    const arrangement = pruneArrangement(parse(shelfArrangementSchema, args.arrangement), (id) =>
+      isOwn(id, mine, decor),
+    );
+    const style = withOwned(
+      parse(shelfStyleSchema, {
+        ...args.style,
+        sort: "manual",
+        decor: decorOnShelves(arrangement),
+      }),
+      owned,
+    );
     await saveArrangement(ctx, viewer._id, shelf?._id ?? null, arrangement);
     if (shelf) await ctx.db.patch(shelf._id, { style });
     else await ctx.db.patch(viewer._id, { shelfStyle: style });

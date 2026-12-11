@@ -11,6 +11,7 @@ import {
 } from "./_generated/server";
 import { recordBookCounters } from "./model/bookStats";
 import { leaveGroup } from "./model/groups";
+import { leavesOf } from "./model/leaves";
 import { deleteList } from "./model/lists";
 import { deletePost } from "./model/moderation";
 import { requireViewer } from "./model/readers";
@@ -116,6 +117,19 @@ const sections = {
         ),
       ),
     }),
+  ),
+  /** Leaves earned by reading ("folhas"), and what they were spent on in the shop. */
+  leafEarnings: section(
+    "leafEarnings",
+    (ctx, userId) =>
+      ctx.db.query("leafEarnings").withIndex("by_user_created", (q) => q.eq("userId", userId)),
+    (row) => ({ kind: row.kind, amount: row.amount, earnedAt: date(row.createdAt) }),
+  ),
+  shopItems: section(
+    "shopItems",
+    (ctx, userId) =>
+      ctx.db.query("shopItems").withIndex("by_user_item", (q) => q.eq("userId", userId)),
+    (row) => ({ item: row.item, price: row.price, takenAt: date(row.createdAt) }),
   ),
   pastReadings: section(
     "pastReadings",
@@ -360,6 +374,8 @@ export const exportProfile = internalQuery({
         allBooksShelfStyle: viewer.shelfStyle ?? null,
         /** How many books you put in your own order in "Todos os meus livros". */
         allBooksArranged: viewer.shelfOrder?.length ?? 0,
+        /** Leaves ("folhas") left to spend in the shop. */
+        leaves: leavesOf(viewer),
       },
       role: viewer.role ?? null,
     };
@@ -656,6 +672,16 @@ const steps: Step[] = [
     deleteAll(
       ctx,
       ctx.db.query("shelfArrangements").withIndex("by_user_shelf", (q) => q.eq("userId", userId)),
+    ),
+  async (ctx, userId) =>
+    deleteAll(
+      ctx,
+      ctx.db.query("leafEarnings").withIndex("by_user_created", (q) => q.eq("userId", userId)),
+    ),
+  async (ctx, userId) =>
+    deleteAll(
+      ctx,
+      ctx.db.query("shopItems").withIndex("by_user_item", (q) => q.eq("userId", userId)),
     ),
   async (ctx, userId) =>
     deleteAll(

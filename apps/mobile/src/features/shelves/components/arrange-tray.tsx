@@ -7,6 +7,7 @@ import { Glass, Text } from "@/components/ui";
 import { Fonts, radius, spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { DECOR_PICTURES } from "../bookcase/decor";
+import { Leaf } from "./shop";
 
 const HEIGHT = 148;
 
@@ -31,6 +32,7 @@ export function ArrangeTray({
   hold,
   onPut,
   onFill,
+  onShop,
 }: {
   /** The objects put away. */
   away: readonly ShelfDecor[];
@@ -38,6 +40,7 @@ export function ArrangeTray({
   hold: { away: boolean } | null;
   onPut: (decor: ShelfDecor) => void;
   onFill: (patch: Partial<Pick<ShelfStyle, "sort" | "layout">>) => void;
+  onShop: () => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -113,10 +116,22 @@ export function ArrangeTray({
                     </Text>
                   </Pressable>
                 ))}
-              {tab === "decor" && away.length === 0 && (
-                <Text color="textMuted" style={styles.none}>
-                  Seus enfeites estão todos na estante.
-                </Text>
+              {tab === "decor" && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onShop}
+                  style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <View
+                    style={[
+                      styles.box,
+                      { backgroundColor: theme.surface, borderColor: theme.border },
+                    ]}
+                  >
+                    <Leaf size={26} />
+                  </View>
+                  <Text style={styles.tileName}>Lojinha</Text>
+                </Pressable>
               )}
               {tab === "fill" &&
                 WAYS.map(({ name, ...patch }) => (
@@ -174,7 +189,6 @@ const styles = StyleSheet.create({
   },
   picture: { width: 50, height: 50 },
   tileName: { fontFamily: Fonts.sansBold, fontSize: 11, lineHeight: 14 },
-  none: { fontStyle: "italic" },
   way: {
     height: 48,
     paddingHorizontal: spacing[5],

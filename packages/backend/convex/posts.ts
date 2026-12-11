@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, mutation, query } from "./_generated/server";
 import { bookSummary, postView, recordActivity, updatePostFor } from "./model/content";
 import { appError, notFound, parse } from "./model/errors";
+import { earnLeaves } from "./model/leaves";
 import { deleteComment, deletePost, deletePostChildren } from "./model/moderation";
 import { notify, notifyMentions, unnotify } from "./model/notifications";
 import { enforceRateLimit } from "./model/rateLimit";
@@ -48,6 +49,9 @@ export async function createPost(
     data: { postKind: input.kind },
     createdAt: now,
   });
+  if (input.kind === "review" && input.bookId) {
+    await earnLeaves(ctx, authorId, "review", input.bookId, now);
+  }
   await notifyMentions(ctx, { actorId: authorId, text: input.body, postId }, now);
   return postId;
 }

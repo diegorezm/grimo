@@ -3,6 +3,7 @@ import {
   ARCH_TRIMS,
   applyShelfChoice,
   type DecorProgress,
+  deviceTimeZone,
   PER_SHELF,
   PER_SHELF_LABELS,
   presetOf,
@@ -25,6 +26,8 @@ import {
   type ShelfStyle,
   SPINE_FINISH_LABELS,
   SPINE_FINISHES,
+  seasonsOn,
+  toDayKey,
   toggleDecor,
 } from "@grimo/core";
 import { Image } from "expo-image";
@@ -47,6 +50,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { DECOR_PICTURES } from "../bookcase/decor";
 import type { ShelfBookItem } from "../bookcase/piece";
 import { BookcaseThumb } from "../bookcase/thumb";
+import { Leaf } from "./shop";
 
 const TABS = ["Prontos", "Móvel", "Cor", "Livros", "Enfeites", "Luz"] as const;
 type Tab = (typeof TABS)[number];
@@ -83,9 +87,11 @@ export function CustomizeSheet({
   decor,
   owned,
   strings,
+  leaves,
   arranged,
   onChange,
   onArrange,
+  onShop,
   onDone,
 }: {
   style: ShelfStyle;
@@ -96,11 +102,15 @@ export function CustomizeSheet({
   /** The objects the reader has, and what they can hang along the shelves. */
   owned: readonly ShelfDecor[];
   strings: readonly ShelfString[];
+  /** The reader's leaves, to spend in the shop. */
+  leaves: number;
   /** Whether the reader arranged this shelf by hand. */
   arranged: boolean;
   onChange: (style: ShelfStyle) => void;
   /** "Arrumar com a mão". */
   onArrange: () => void;
+  /** "Lojinha". */
+  onShop: () => void;
   onDone: () => void;
 }) {
   const theme = useTheme();
@@ -155,16 +165,9 @@ export function CustomizeSheet({
       </Option>
     );
   }
+  const [season] = useState(() => seasonsOn(toDayKey(new Date(), deviceTimeZone()))[0]);
   const arrange = (wide: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onArrange}
-      style={({ pressed }) => [
-        styles.banner,
-        wide ? styles.wide : styles.half,
-        { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.75 : 1 },
-      ]}
-    >
+    <Banner wide={wide} title="Arrumar" hint="Arraste com a mão" onPress={onArrange}>
       <Svg
         width={26}
         height={26}
@@ -177,13 +180,7 @@ export function CustomizeSheet({
       >
         <Path d={HAND_ICON} />
       </Svg>
-      <View style={styles.bannerText}>
-        <Text style={styles.bold}>Arrumar</Text>
-        <Text variant="small" color="textMuted" numberOfLines={1}>
-          Arraste com a mão
-        </Text>
-      </View>
-    </Pressable>
+    </Banner>
   );
 
   return (
@@ -326,7 +323,15 @@ export function CustomizeSheet({
             )}
             {tab === "Enfeites" && (
               <>
-                {arrange(true)}
+                <Banner
+                  wide={false}
+                  title="Lojinha"
+                  hint={season ? `Tem ${season.name}` : `${leaves} folhas`}
+                  onPress={onShop}
+                >
+                  <Leaf size={24} />
+                </Banner>
+                {arrange(false)}
                 <Section label="Seus enfeites" />
                 {owned.map((item) => (
                   <DecorOption
@@ -368,6 +373,43 @@ function Section({ label }: { label: string }) {
     <View style={styles.section}>
       <Text style={styles.bold}>{label}</Text>
     </View>
+  );
+}
+
+/** A card that leads elsewhere ("Arrumar", "Lojinha"). */
+function Banner({
+  wide,
+  title,
+  hint,
+  onPress,
+  children,
+}: {
+  wide: boolean;
+  title: string;
+  hint: string;
+  onPress: () => void;
+  /** The icon. */
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.banner,
+        wide ? styles.wide : styles.half,
+        { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.75 : 1 },
+      ]}
+    >
+      {children}
+      <View style={styles.bannerText}>
+        <Text style={styles.bold}>{title}</Text>
+        <Text variant="small" color="textMuted" numberOfLines={1}>
+          {hint}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -532,7 +574,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   wide: { width: "100%" },
-  half: { width: "48.7%" },
+  half: { width: "48.7%", gap: spacing[2] },
   bannerText: { flex: 1, minWidth: 0 },
   option: { width: "23%", gap: 4, alignItems: "stretch" },
   optionName: { fontFamily: Fonts.sansBold, fontSize: 12.5, textAlign: "center" },

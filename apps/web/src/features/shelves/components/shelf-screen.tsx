@@ -5,19 +5,21 @@ import {
   useCreateShelf,
   useMoveBooks,
   useMyShelves,
+  usePlacing,
   useRemoveShelf,
   useSetShelfBooks,
   useSetShelfPublic,
   useSetShelfStyle,
   useShelf,
   useShelfScreenStore,
+  useShop,
 } from "@grimo/client";
 import {
   countByShelf,
   DEFAULT_SHELF_STYLE,
-  FREE_DECOR,
   GENRE_LABELS,
   type Genre,
+  isShopString,
   itemsOn,
   MAX_BULK_BOOKS,
   matchesShelfFilter,
@@ -30,7 +32,7 @@ import {
   sameStyle,
   shelfGenres,
 } from "@grimo/core";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@/components/feedback/spinner";
 import {
@@ -80,6 +82,8 @@ export function ShelfScreen() {
   const { shelfId, filter, selecting, selected, pickingFor } = store;
   const naming = useShelfNaming();
   const setStyle = useSetShelfStyle();
+  const shop = useShop();
+  const navigate = useNavigate();
   const [editing, setEditing] = useState<ShelfStyle | null>(null);
   const [customizeNext, setCustomizeNext] = useState<string | null>(null);
   const swipe = useRef<number | null>(null);
@@ -149,6 +153,19 @@ export function ShelfScreen() {
     setCustomizeNext(null);
     setEditing(page.style);
   }, [customizeNext, page]);
+
+  // "Colocar na estante", in the shop: it comes to the shelf that is open.
+  const placing = usePlacing((state) => state.item);
+  useEffect(() => {
+    if (!placing || mine.isPending) return;
+    usePlacing.getState().place(null);
+    const { decor } = page.style;
+    setEditing(
+      isShopString(placing)
+        ? { ...page.style, string: placing }
+        : { ...page.style, decor: [...new Set([...decor, placing])] },
+    );
+  }, [placing, mine.isPending, page.style]);
 
   const go = (step: 1 | -1) => {
     if (selecting || editing || pages.length < 2) return;
@@ -523,10 +540,15 @@ export function ShelfScreen() {
           <CustomizePanel
             style={editing}
             items={page.all}
-            owned={FREE_DECOR}
-            strings={["none", "lights"]}
+            owned={shop.decor}
+            strings={shop.strings}
+            leaves={shop.leaves}
             arranged={page.arrangement !== null || page.order.length > 0}
             onChange={setEditing}
+            onShop={() => {
+              doneEditing();
+              void navigate({ to: "/lojinha" });
+            }}
             onDone={doneEditing}
             onCancel={() => setEditing(null)}
           />

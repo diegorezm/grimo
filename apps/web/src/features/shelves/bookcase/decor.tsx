@@ -19,8 +19,8 @@ const pictures = Object.fromEntries(
   Object.entries(files).map(([path, url]) => [path.split("/").pop()!.replace(".webp", ""), url]),
 );
 
-/** The picture of an object. */
-export const decorPicture = (decor: ShelfDecor) => pictures[decor];
+/** The picture of an object, or of what hangs along the shelves. */
+export const decorPicture = (decor: ShelfDecor | ShelfString) => pictures[decor];
 
 /**
  * An object between the books (pictures in `@grimo/tokens`). `still` drops the motion and the

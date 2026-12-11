@@ -21,6 +21,7 @@ const PRIVATE_PATHS = [
   "/people",
   "/shelves",
   "/importar",
+  "/lojinha",
   "/juntos",
   "/j/",
 ];

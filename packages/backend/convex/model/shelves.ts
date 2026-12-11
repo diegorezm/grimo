@@ -12,6 +12,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { emptyBookCounters, recordBookCounters } from "./bookStats";
 import { recordActivity, updatePostFor } from "./content";
 import { appError, notFound } from "./errors";
+import { earnDay, earnLeaves } from "./leaves";
 import { isBookVisible } from "./safety";
 
 /** Shelf entry as clients see it. */
@@ -178,6 +179,7 @@ async function recordSideEffects(
       ...(feelings && { feelings }),
       createdAt: now,
     });
+    await earnDay(ctx, entry.userId, now);
   }
   if (!quiet && activity === "progress" && !note && !feelings && sessionMinutes === undefined) {
     const merged = await mergeProgress(ctx, entry, now);
@@ -255,6 +257,9 @@ export async function updateShelfEntry(
     await recordBookCounters(ctx, entry.bookId, entry, updated);
   }
   if (updated.rating !== entry.rating) await rateReviews(ctx, updated);
+  if (updated.status === "read" && entry.status !== "read") {
+    await earnLeaves(ctx, userId, "book", entry.bookId, now);
+  }
   await recordSideEffects(ctx, updated, plan.pagesRead, plan.activity, now, extras);
   return updated;
 }

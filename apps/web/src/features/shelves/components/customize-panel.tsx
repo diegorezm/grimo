@@ -2,6 +2,7 @@ import {
   ARCH_TRIM_LABELS,
   ARCH_TRIMS,
   applyShelfChoice,
+  deviceTimeZone,
   PER_SHELF,
   PER_SHELF_LABELS,
   presetOf,
@@ -24,6 +25,8 @@ import {
   type ShelfStyle,
   SPINE_FINISH_LABELS,
   SPINE_FINISHES,
+  seasonsOn,
+  toDayKey,
   toggleDecor,
 } from "@grimo/core";
 import { type ReactNode, useState } from "react";
@@ -32,6 +35,7 @@ import { cn } from "@/utils/cn";
 import type { ShelfBookItem } from "../bookcase/bookcase";
 import { decorPicture } from "../bookcase/decor";
 import { BookcaseThumb } from "../bookcase/thumb";
+import { Leaf } from "./shop";
 
 const TABS = ["Prontos", "Móvel", "Cor", "Livros", "Enfeites", "Luz"] as const;
 type Tab = (typeof TABS)[number];
@@ -49,8 +53,10 @@ export function CustomizePanel({
   items,
   owned,
   strings,
+  leaves,
   arranged,
   onChange,
+  onShop,
   onDone,
   onCancel,
 }: {
@@ -60,15 +66,20 @@ export function CustomizePanel({
   /** The objects the reader has, and what they can hang along the shelves. */
   owned: readonly ShelfDecor[];
   strings: readonly ShelfString[];
+  /** The reader's leaves, to spend in the shop. */
+  leaves: number;
   /** Whether the reader arranged this shelf by hand (in the app). */
   arranged: boolean;
   onChange: (style: ShelfStyle) => void;
+  /** "Lojinha" (what was changed is kept). */
+  onShop: () => void;
   onDone: () => void;
   onCancel: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("Prontos");
   const set = (patch: Partial<ShelfStyle>) => onChange(applyShelfChoice(style, patch));
   const current = presetOf(style);
+  const [season] = useState(() => seasonsOn(toDayKey(new Date(), deviceTimeZone()))[0]);
 
   /** One choice shown on the shelf itself. */
   function choice<K extends keyof ShelfStyle>(
@@ -201,6 +212,20 @@ export function CustomizePanel({
           )}
           {tab === "Enfeites" && (
             <>
+              <button
+                type="button"
+                onClick={onShop}
+                className="col-span-4 flex min-h-14 items-center gap-3 rounded-[18px] border border-border bg-surface px-4 text-left transition hover:border-accent/50"
+              >
+                <Leaf className="size-6" />
+                <span className="flex flex-col leading-tight">
+                  <span className="font-bold">Lojinha</span>
+                  <span className="text-sm text-text-muted">
+                    {season ? `Tem ${season.name} · ` : ""}
+                    {leaves} folhas
+                  </span>
+                </span>
+              </button>
               <Label>Seus enfeites</Label>
               {owned.map((decor) => {
                 const on = style.decor.includes(decor);

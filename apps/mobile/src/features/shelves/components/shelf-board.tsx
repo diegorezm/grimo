@@ -5,12 +5,14 @@ import {
   useArrangeShelf,
   useCreateShelf,
   useMyShelves,
+  usePlacing,
   useRemoveShelf,
   useSetShelfPublic,
   useSetShelfStyle,
   useShelf,
   useShelfDecor,
   useShelfScreenStore,
+  useShop,
 } from "@grimo/client";
 import {
   addItem,
@@ -19,9 +21,9 @@ import {
   type DecorLevels,
   decorItem,
   decorOnShelves,
-  FREE_DECOR,
   GENRE_LABELS,
   type Genre,
+  isShopString,
   itemsOn,
   layoutBookcase,
   matchesShelfFilter,
@@ -35,7 +37,7 @@ import {
   sameStyle,
   shelfPlan,
 } from "@grimo/core";
-import { useIsFocused } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -124,6 +126,7 @@ export function ShelfBoard() {
   const naming = useShelfNaming();
   const setStyle = useSetShelfStyle();
   const arrange = useArrangeShelf();
+  const shop = useShop();
   const decor = useShelfDecor().data?.progress;
   const decorLevels = useMemo(
     () =>
@@ -259,7 +262,21 @@ export function ShelfBoard() {
     }),
     [page.style, arranging],
   );
-  const owned: readonly ShelfDecor[] = FREE_DECOR;
+
+  // "Colocar na estante", in the shop: it comes to the shelf that is open.
+  const placing = usePlacing((state) => state.item);
+  useEffect(() => {
+    if (!placing) return;
+    usePlacing.getState().place(null);
+    if (isShopString(placing)) {
+      if (arranging) doneArranging();
+      setEditing({ ...(editing ?? page.style), string: placing });
+    } else if (arranging) putDecor(placing);
+    else {
+      const style = editing ?? page.style;
+      setEditing({ ...style, decor: [...new Set([...style.decor, placing])] });
+    }
+  }, [placing]);
 
   function startArranging() {
     const style = editing ?? page.style;
@@ -362,7 +379,7 @@ export function ShelfBoard() {
               const hand = active ? arranging : null;
               return (
                 <ShelfPage
-                  key={active ? `${item.id}-${landing}` : (item.id ?? "all")}
+                  key={`${item.id ?? "all"}-${active ? landing : 0}`}
                   width={pageWidth}
                   height={height}
                   top={top}
@@ -564,21 +581,24 @@ export function ShelfBoard() {
           style={editing}
           items={inPage}
           decor={decor}
-          owned={owned}
-          strings={["none", "lights"]}
+          owned={shop.decor}
+          strings={shop.strings}
+          leaves={shop.leaves}
           arranged={page.arrangement !== null}
           onChange={changeStyle}
           onArrange={startArranging}
+          onShop={() => router.push("/shop")}
           onDone={doneEditing}
         />
       )}
 
       {arranging && (
         <ArrangeTray
-          away={owned.filter((decor) => !handStyle.decor.includes(decor))}
+          away={shop.decor.filter((decor) => !handStyle.decor.includes(decor))}
           hold={hold}
           onPut={putDecor}
           onFill={fillShelf}
+          onShop={() => router.push("/shop")}
         />
       )}
 

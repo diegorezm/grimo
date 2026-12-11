@@ -159,6 +159,8 @@ export default defineSchema({
     shelfStyle: v.optional(shelfStyle),
     /** The reader's own order of "Todos os meus livros" ("Do meu jeito"). */
     shelfOrder: v.optional(v.array(v.id("shelfEntries"))),
+    /** Leaves to spend in the shop (absent: what everyone starts with). */
+    leaves: v.optional(v.number()),
     /**
      * Private profile: only approved followers see the reader's shelf, stats, activity, posts
      * and lists (`canSeeReader`); following them is a request (`followRequests`).
@@ -304,6 +306,29 @@ export default defineSchema({
     shelfId: v.optional(v.id("shelfTags")),
     arrangement: shelfArrangement,
   }).index("by_user_shelf", ["userId", "shelfId"]),
+
+  /**
+   * Leaves earned by reading ("folhas"): once per `key` (the day read, the book finished or
+   * reviewed). The total left is in `users.leaves`. See `model/leaves.ts`.
+   */
+  leafEarnings: defineTable({
+    userId: v.id("users"),
+    kind: v.union(v.literal("day"), v.literal("review"), v.literal("book")),
+    key: v.string(),
+    amount: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_user_kind_key", ["userId", "kind", "key"])
+    .index("by_user_created", ["userId", "createdAt"]),
+
+  /** What a reader took from the shop, for good (`@grimo/core` shelves/shop). */
+  shopItems: defineTable({
+    userId: v.id("users"),
+    item: v.string(),
+    /** Leaves it cost. */
+    price: v.number(),
+    createdAt: v.number(),
+  }).index("by_user_item", ["userId", "item"]),
 
   /**
    * Removed: named filters, replaced by the shelves the reader makes. Kept only until

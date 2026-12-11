@@ -79,6 +79,7 @@ function RootNavigator() {
         <Stack.Screen name="card" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="feed" />
+        <Stack.Screen name="shop" />
         <Stack.Screen name="group/[id]" />
         <Stack.Screen name="group-card/[id]" />
         <Stack.Screen name="book-card/[id]" />

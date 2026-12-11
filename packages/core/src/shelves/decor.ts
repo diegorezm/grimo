@@ -73,7 +73,7 @@ export function decorProgress(facts: DecorFacts): Record<LivingDecor, DecorProgr
       done: Math.min(facts.genresRead, GLOBE_GENRES),
       target: GLOBE_GENRES,
       hint: `Leia livros de ${GLOBE_GENRES} gêneros`,
-      earned: "Girando",
+      earned: "Aceso",
     },
     mug: {
       level: once(facts.longestStreak, MUG_STREAK_DAYS),
