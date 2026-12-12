@@ -37,7 +37,7 @@ import {
   sameStyle,
   shelfPlan,
 } from "@grimo/core";
-import { router, useIsFocused } from "expo-router";
+import { router } from "expo-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -52,14 +52,8 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
-  SensorType,
-  type SharedValue,
-  useAnimatedReaction,
-  useAnimatedSensor,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -110,8 +104,9 @@ const booksLabel = (n: number) => `${n} ${n === 1 ? "livro" : "livros"}`;
  * livros" first; the ones beside show at the edges), scroll down a tall one, pinch to see it
  * from afar. Floating on top: the shelf's name (opens the list of shelves), filters, ⋯ (arrange
  * by hand, share a picture, the shelf's options) and "Personalizar", which shrinks the bookcase
- * over the editor so every change shows on the whole piece. Tapping a book takes it off the
- * shelf; holding one starts selecting.
+ * over the editor so every change shows on the whole piece. Tapping a book opens it; holding
+ * a book or an object and dragging puts it elsewhere (kept at once, "Desfazer" in the toast);
+ * holding one still starts selecting.
  */
 export function ShelfBoard() {
   const theme = useTheme();
@@ -145,14 +140,10 @@ export function ShelfBoard() {
   const sight = useRef(0);
   const [far, setFar] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const focused = useIsFocused();
-  const reduceMotion = useReducedMotion();
-  const tilt = useSharedValue(0);
   const [sheet, setSheet] = useState<"shelf" | "filters" | null>(null);
   const [editing, setEditing] = useState<ShelfStyle | null>(null);
   const [customizeNext, setCustomizeNext] = useState<string | null>(null);
   const [peek, setPeek] = useState<ShelfItem | null>(null);
-  const [landing, setLanding] = useState(0);
   const pager = useRef<FlatList<Page>>(null);
 
   const rows = all.data?.items ?? [];
@@ -199,6 +190,9 @@ export function ShelfBoard() {
   const pageWidth = width - PEEK * 2;
   const step = pageWidth + PAGE_GAP;
   const zoom = far && !editing && !arranging ? FAR : 1;
+  // On your shelf as it is, hold a book or an object and drag it elsewhere.
+  const canMove =
+    !editing && !arranging && !selecting && !picking && activeFilters === 0 && zoom === 1;
   const readThisYear = useMemo(() => {
     const year = new Date().getFullYear();
     return rows.filter(
@@ -231,16 +225,6 @@ export function ShelfBoard() {
     fade.value = withTiming(editing ? 1 : 0, { duration: 200 });
   }, [editing, fade]);
   const chrome = useAnimatedStyle(() => ({ opacity: 1 - fade.value }));
-
-  function changeStyle(next: ShelfStyle) {
-    if (
-      editing &&
-      (next.model !== editing.model || next.layout !== editing.layout || next.sort !== editing.sort)
-    ) {
-      setLanding((n) => n + 1);
-    }
-    setEditing(next);
-  }
 
   function doneEditing() {
     if (editing && !sameStyle(editing, page.style)) {
@@ -308,6 +292,18 @@ export function ShelfBoard() {
     rearrange(layoutBookcase(inPage.map(bookRow), style, pageWidth).arrangement);
   }
 
+  /** Something was dragged elsewhere on the shelf as it is: kept at once, with a way back. */
+  function moved(next: ShelfArrangement, was: ShelfArrangement) {
+    const id = page.id ?? undefined;
+    const { style } = page;
+    const onError = (error: unknown) => toast.failed(error);
+    arrange.mutate({ id, style, arrangement: next }, { onError });
+    toast.saved("Mudou de lugar", {
+      label: "Desfazer",
+      run: () => arrange.mutate({ id, style, arrangement: was }, { onError }),
+    });
+  }
+
   function doneArranging() {
     if (arranging && arranging.past.length > 0) {
       arrange.mutate(
@@ -354,7 +350,6 @@ export function ShelfBoard() {
 
   return (
     <View style={[styles.root, { backgroundColor: materialOf(editing ?? page.style).room }]}>
-      {focused && !reduceMotion && <Tilt value={tilt} />}
       <GestureDetector gesture={pinch}>
         <Animated.View style={[styles.root, styles.clip]}>
           <FlatList
@@ -364,7 +359,7 @@ export function ShelfBoard() {
             snapToInterval={step}
             decelerationRate="fast"
             showsHorizontalScrollIndicator={false}
-            scrollEnabled={!selecting && !editing && !arranging}
+            scrollEnabled={!selecting && !editing && !arranging && !hold}
             keyExtractor={(item) => item.id ?? "all"}
             initialScrollIndex={index}
             contentContainerStyle={{ paddingHorizontal: PEEK, gap: PAGE_GAP }}
@@ -377,9 +372,12 @@ export function ShelfBoard() {
             renderItem={({ item, index: i }) => {
               const active = i === index;
               const hand = active ? arranging : null;
+              const onHold = (next: { away: boolean } | null) =>
+                setHold((was) => (was?.away === next?.away ? was : next));
+              const onRefuse = () => toast.info("Não cabe assim nessa prateleira");
               return (
                 <ShelfPage
-                  key={`${item.id ?? "all"}-${active ? landing : 0}`}
+                  key={item.id ?? "all"}
                   width={pageWidth}
                   height={height}
                   top={top}
@@ -395,22 +393,32 @@ export function ShelfBoard() {
                   // With filters on, the books left close ranks.
                   arrangement={hand ? hand.now : activeFilters > 0 ? null : item.arrangement}
                   arrange={
-                    hand && {
-                      trayTop: height - trayHeight,
-                      onChange: rearrange,
-                      onHold: (next) => setHold((was) => (was?.away === next?.away ? was : next)),
-                      onRefuse: () => toast.info("Não cabe assim nessa prateleira"),
-                    }
+                    hand
+                      ? {
+                          free: true,
+                          trayTop: height - trayHeight,
+                          onChange: rearrange,
+                          onHold,
+                          onRefuse,
+                        }
+                      : active && canMove && item.items.length > 0
+                        ? {
+                            free: false,
+                            trayTop: height - insets.bottom - 70,
+                            onChange: moved,
+                            onHold,
+                            onRefuse,
+                          }
+                        : null
                   }
                   onSight={(y) => {
                     if (active) sight.current = y;
                   }}
                   decorLevels={decorLevels}
-                  tilt={active ? tilt : undefined}
                   name={item.name}
                   selecting={active && selecting}
                   selected={selected}
-                  animate={active && (firstVisit || landing > 0)}
+                  animate={active && firstVisit}
                   empty={emptyFor(item)}
                   onPress={(row) => (selecting ? store.toggleSelected(row.entry.id) : setPeek(row))}
                   onLongPress={(row) =>
@@ -585,7 +593,7 @@ export function ShelfBoard() {
           strings={shop.strings}
           leaves={shop.leaves}
           arranged={page.arrangement !== null}
-          onChange={changeStyle}
+          onChange={setEditing}
           onArrange={startArranging}
           onShop={() => router.push("/shop")}
           onDone={doneEditing}
@@ -714,27 +722,6 @@ export function ShelfBoard() {
       {naming.dialog}
     </View>
   );
-}
-
-/**
- * How the phone is tilted sideways, -1..1, eased: the shelves shift a little inside the frame
- * (depth). Mounted only while the screen shows, so the sensor rests otherwise.
- */
-function Tilt({ value }: { value: SharedValue<number> }) {
-  const gravity = useAnimatedSensor(SensorType.GRAVITY, { interval: 60 });
-  useAnimatedReaction(
-    () => Math.max(-1, Math.min(1, gravity.sensor.value.x / 4)),
-    (lean) => {
-      value.value = withSpring(lean, { damping: 22, stiffness: 80 });
-    },
-  );
-  useEffect(
-    () => () => {
-      value.value = 0;
-    },
-    [value],
-  );
-  return null;
 }
 
 /** A round glass button in the header; `primary` is the rose → lavender one. */

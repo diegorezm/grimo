@@ -9,10 +9,17 @@ import {
   type ShelfStyle,
   turnBook,
 } from "@grimo/core";
-import { type ComponentRef, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
-  type DerivedValue,
   runOnJS,
   type SharedValue,
   useAnimatedReaction,
@@ -35,17 +42,23 @@ import {
 import { materialOf, modelLook, SINK } from "./look";
 import { bookRow, type Hand, type Piece, PieceLook, type ShelfBookItem, ShelfPiece } from "./piece";
 
-/** "Arrumar com a mão": everything on the bookcase can be taken elsewhere. */
+/**
+ * Taking things elsewhere on the bookcase: on your own shelf, hold one and drag it; in "Arrumar
+ * com a mão" (`free`) a tap also turns a book or puts an object away, and there is a spare shelf.
+ */
 export interface Arranging {
+  free: boolean;
   /** Where the finger is (window points), and whether it holds something. */
   x: SharedValue<number>;
   y: SharedValue<number>;
   holding: SharedValue<boolean>;
   /** How far the page is scrolled. */
   scroll: SharedValue<number>;
-  /** An object let go below this (window points) is put away. */
+  /** Where the room for the bookcase ends (window points); an object let go below it while
+   * arranging by hand is put away. */
   trayTop: number;
-  onChange: (next: ShelfArrangement) => void;
+  /** Let go somewhere else: what it is now, and what it was. */
+  onChange: (next: ShelfArrangement, was: ShelfArrangement) => void;
   /** Something is in the hand (the page stops scrolling); `away`: it would be put away. */
   onHold: (hold: { away: boolean } | null) => void;
   /** It doesn't fit that way. */
@@ -70,8 +83,6 @@ interface Props<T extends ShelfBookItem> {
   arrangement?: ShelfArrangement | null;
   /** What the reader's objects have earned (the lit candle, the grown plant…). */
   decorLevels?: DecorLevels;
-  /** How the phone is tilted (-1..1): the shelves shift a little inside the frame. */
-  tilt?: SharedValue<number> | DerivedValue<number>;
   /** Only the books in sight are drawn: from here to there (points from the top). */
   view?: { from: number; to: number };
   selecting?: boolean;
@@ -83,6 +94,8 @@ interface Props<T extends ShelfBookItem> {
   animate?: boolean;
   /** A picture of it: nothing moves or can be tapped. */
   still?: boolean;
+  /** Small, in a picture of a choice: drawn with less. */
+  lite?: boolean;
   /** At least this many rows of shelves. */
   minRows?: number;
   /** Shown on an empty second shelf (no books yet). */
@@ -97,13 +110,15 @@ interface Props<T extends ShelfBookItem> {
  */
 export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   const { items, style, width, minHeight, top, bottom, name, empty, order, arrangement } = props;
-  const { tilt, view, arranging = null, animate = false, still = false, decorLevels } = props;
+  const { view, arranging = null, animate = false, still = false, decorLevels } = props;
+  const lite = props.lite ?? false;
+  const free = arranging?.free ?? false;
   const { selecting = false, selected, minRows = 4 } = props;
   const material = materialOf(style);
   const look = modelLook(style, width, top);
   const rows = useMemo(() => items.map(bookRow), [items]);
   // While arranging there is always an empty shelf at the bottom to put things on.
-  const atLeast = Math.max(minRows, arranging ? usedRows(arrangement) + 1 : 0);
+  const atLeast = Math.max(minRows, free ? usedRows(arrangement) + 1 : 0);
   const layout = useMemo(
     () => layoutBookcase(rows, style, width, { minRows: atLeast, order, arrangement }),
     [rows, style, width, atLeast, order, arrangement],
@@ -130,6 +145,8 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   const gripX = useSharedValue(0);
   const gripY = useSharedValue(0);
 
+  // A new arrangement came: what was shown while it came is no longer needed.
+  useEffect(() => setPreview(null), [layout]);
   const shown = useMemo(
     () => (preview ? bookcaseOf(plan, preview) : layout),
     [preview, plan, layout],
@@ -156,6 +173,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   const lifting = useRef<string | null>(null);
   const hand = useMemo<Hand | null>(() => {
     if (!arranging) return null;
+    const tap = (id: string) => setChosen((was) => (was === id ? null : id));
     return {
       x,
       y,
@@ -177,28 +195,39 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
           setHeld(piece);
         });
       },
-      letGo: (id) => {
+      letGo: (id, moved) => {
         if (lifting.current !== id) return;
         lifting.current = null;
-        const { arranging, preview } = latest.current;
+        const { arranging, preview, layout, placed, props } = latest.current;
         if (arranging) {
           arranging.holding.value = false;
           arranging.onHold(null);
-          if (preview) arranging.onChange(preview);
+          const was = layout.arrangement;
+          if (moved && preview && JSON.stringify(preview) !== JSON.stringify(was)) {
+            // It stays where it was let go until the new arrangement comes back.
+            arranging.onChange(preview, was);
+            setHeld(null);
+            return;
+          }
         }
         setHeld(null);
         setPreview(null);
+        // Held still and let go, on your shelf: a long press (selecting starts).
+        const piece = placed.find((other) => other.piece.key === id)?.piece;
+        if (!moved && arranging && !arranging.free && piece && piece.kind !== "decor") {
+          props.onLongPress?.(piece.book.item as T);
+        }
       },
-      tap: (id) => setChosen((was) => (was === id ? null : id)),
+      tap: free ? tap : null,
     };
-  }, [arranging !== null, x, y, originX, originY, gripX, gripY]);
+  }, [arranging !== null, free, x, y, originX, originY, gripX, gripY]);
 
   /** The hand moved to here (the finger in window points, the thing on the bookcase). */
   const hover = useCallback((fingerY: number, left: number, top: number) => {
     const { held, arranging, layout, preview, pitch, floor, look } = latest.current;
     if (!held || !arranging) return;
     const { geometry, plan, arrangement } = layout;
-    const away = held.kind === "decor" && fingerY > arranging.trayTop;
+    const away = arranging.free && held.kind === "decor" && fingerY > arranging.trayTop;
     arranging.onHold({ away });
     if (away) {
       setPreview(removeItem(arrangement, held.key));
@@ -232,12 +261,14 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
       }
     },
   );
+  // Moved, not laid out again: it follows the finger without the screen being measured anew.
   const ghost = useAnimatedStyle(() => ({
-    left: x.value - originX.value - gripX.value,
-    top: y.value - originY.value + scroll.value - gripY.value,
-  }));
-  const shift = useAnimatedStyle(() => ({
-    transform: [{ translateX: (tilt?.value ?? 0) * 4 }],
+    transform: [
+      { translateX: x.value - originX.value - gripX.value },
+      { translateY: y.value - originY.value + scroll.value - gripY.value },
+      { rotate: "-3deg" },
+      { scale: 1.06 },
+    ],
   }));
 
   // Taps reach what the screen passed last, without drawing every book again.
@@ -260,7 +291,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
     held && !placed.some(({ piece }) => piece.key === held.key)
       ? [{ piece: held, left: -2000, top: 0 }]
       : [];
-  const picked = arranging && !held && placed.find(({ piece }) => piece.key === chosen);
+  const picked = free && !held && placed.find(({ piece }) => piece.key === chosen);
   const inner = width - geometry.side * 2;
   let index = 0;
 
@@ -274,7 +305,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
           </View>
         )}
       </View>
-      <Animated.View style={[styles.grow, look.inner, shift]}>
+      <View style={[styles.grow, look.inner]}>
         {style.model === "arch" && style.trim === "vine" && (
           <View style={styles.vine} pointerEvents="none">
             <ArchVine width={inner} />
@@ -311,7 +342,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
             ))}
           </View>
         ))}
-        {arranging && (
+        {free && (
           <Pressable
             accessible={false}
             style={StyleSheet.absoluteFill}
@@ -348,6 +379,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
               level={levelOf(piece)}
               animate={animate}
               still={still}
+              lite={lite}
               selecting={selecting}
               picked={selecting && (selected?.includes(piece.key) ?? false)}
               hand={hand}
@@ -356,7 +388,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
               onLongPress={props.onLongPress ? onLongPress : null}
             />
           ))}
-      </Animated.View>
+      </View>
       <View style={[styles.foot, { height: bottom + 70 }]}>
         <View style={styles.plaque}>
           <Text style={styles.plaqueText} numberOfLines={1}>
@@ -401,12 +433,15 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
           pose={layout.arrangement.poses[picked.piece.key] ?? "spine"}
           onPose={(pose) => {
             const next = turnBook(plan, layout.arrangement, picked.piece.key, pose);
-            if (next) arranging.onChange(next);
+            if (next) arranging.onChange(next, layout.arrangement);
             else arranging.onRefuse();
             setChosen(null);
           }}
           onPutAway={() => {
-            arranging.onChange(removeItem(layout.arrangement, picked.piece.key));
+            arranging.onChange(
+              removeItem(layout.arrangement, picked.piece.key),
+              layout.arrangement,
+            );
             setChosen(null);
           }}
         />
@@ -479,8 +514,9 @@ const styles = StyleSheet.create({
   },
   ghost: {
     position: "absolute",
+    top: 0,
+    left: 0,
     zIndex: 60,
-    transform: [{ rotate: "-3deg" }, { scale: 1.06 }],
     boxShadow: "10px 22px 22px rgba(40,15,40,0.3)",
   },
 });

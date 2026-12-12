@@ -44,7 +44,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { Glass, Icon, Text } from "@/components/ui";
+import { Icon, Text } from "@/components/ui";
 import { Fonts, radius, spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { DECOR_PICTURES } from "../bookcase/decor";
@@ -185,7 +185,17 @@ export function CustomizeSheet({
 
   return (
     <Animated.View style={[styles.dock, dock]}>
-      <Glass style={[styles.sheet, { paddingBottom: insets.bottom + spacing[2] }]}>
+      {/* Solid, not glass: glass this big redraws whatever changes behind it, every frame. */}
+      <View
+        style={[
+          styles.sheet,
+          {
+            paddingBottom: insets.bottom + spacing[2],
+            backgroundColor: theme.background,
+            borderColor: theme.border,
+          },
+        ]}
+      >
         <GestureDetector gesture={drag}>
           <Pressable
             accessibilityRole="button"
@@ -363,7 +373,7 @@ export function CustomizeSheet({
               SHELF_LIGHTS.map((light) => choice("light", light, SHELF_LIGHT_LABELS[light].name))}
           </Animated.View>
         </ScrollView>
-      </Glass>
+      </View>
     </Animated.View>
   );
 }
@@ -516,9 +526,9 @@ const styles = StyleSheet.create({
     flex: 1,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+    borderTopWidth: 1,
     gap: spacing[2],
+    boxShadow: "0 -6px 24px rgba(40,15,40,0.12)",
   },
   grabber: { width: 40, height: 5, borderRadius: 3, alignSelf: "center" },
   head: {

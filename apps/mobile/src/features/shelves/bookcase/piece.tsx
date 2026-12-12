@@ -8,7 +8,12 @@ import {
 import { memo, type ReactNode, useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { LinearTransition, runOnJS, type SharedValue } from "react-native-reanimated";
+import Animated, {
+  LinearTransition,
+  runOnJS,
+  type SharedValue,
+  useSharedValue,
+} from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { Text } from "@/components/ui";
 import { shelfDecorColors } from "@/constants/theme";
@@ -56,15 +61,20 @@ export const bookRow = (item: ShelfBookItem): BookRow => ({
 
 export type Piece = BookcasePiece<BookRow>;
 
-/** Picking things up and putting them down ("Arrumar com a mão"). */
+/**
+ * Picking things up and putting them down: always on your own shelf (hold and drag), and in
+ * "Arrumar com a mão", where a tap also says what can be done with the thing.
+ */
 export interface Hand {
   /** The finger, in window points. */
   x: SharedValue<number>;
   y: SharedValue<number>;
   /** `gripX`/`gripY`: where in the piece the finger holds it. */
   lift: (id: string, gripX: number, gripY: number) => void;
-  letGo: (id: string) => void;
-  tap: (id: string) => void;
+  /** `moved`: whether it went anywhere (held still and let go is a long press). */
+  letGo: (id: string, moved: boolean) => void;
+  /** "Arrumar com a mão": a tap shows the choices. `null`: a tap opens the book as always. */
+  tap: ((id: string) => void) | null;
 }
 
 /** A book or an object as it looks, whatever is done with it. */
@@ -75,6 +85,7 @@ export function PieceLook({
   level = 0,
   still = false,
   fixed = false,
+  lite = false,
 }: {
   piece: Piece;
   material: Material;
@@ -83,6 +94,8 @@ export function PieceLook({
   level?: number;
   still?: boolean;
   fixed?: boolean;
+  /** Small, in a picture of a choice: drawn with less. */
+  lite?: boolean;
 }) {
   const { width, height } = piece;
   if (piece.kind === "decor") {
@@ -104,6 +117,7 @@ export function PieceLook({
     height,
     finish,
     paint: paintOf(material, piece.tone, finish, spine),
+    lite,
   };
   if (piece.kind === "cover") return <BookCover {...look} cover={book.coverUrl} />;
   return piece.kind === "lying" ? <BookLying {...look} /> : <BookSpine {...look} />;
@@ -122,7 +136,8 @@ interface Props {
   selecting: boolean;
   picked: boolean;
   still: boolean;
-  /** Arranging: how to pick it up. */
+  lite: boolean;
+  /** How to pick it up. */
   hand: Hand | null;
   /** It is in the reader's hand: its place waits, outlined. */
   lifted: boolean;
@@ -136,7 +151,9 @@ const SLIDE = LinearTransition.duration(180);
 
 /** One thing on the shelves, in its place: to open, to pick in a selection, or to move around. */
 export const ShelfPiece = memo(function ShelfPiece(props: Props) {
-  const { piece, left, top, index, hand, lifted, animate, still } = props;
+  const { piece, left, top, index, hand, lifted, animate, still, lite } = props;
+  // Arranging by hand: a tap is for the choices, so the book and the candle don't take it.
+  const handTaps = hand?.tap != null;
   const theme = useTheme();
   const { width, height } = piece;
   const look = (
@@ -146,7 +163,8 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
       finish={props.finish}
       level={props.level}
       still={still}
-      fixed={hand !== null}
+      fixed={handTaps}
+      lite={lite}
     />
   );
   let body: ReactNode = look;
@@ -164,9 +182,10 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
           label={label}
           selecting={selecting}
           picked={picked}
-          disabled={hand !== null || still}
+          disabled={handTaps || still}
           onPress={() => onPress(item)}
-          onLongPress={onLongPress ? () => onLongPress(item) : undefined}
+          // Held still, the hand lets go and it is a long press there.
+          onLongPress={onLongPress && !hand ? () => onLongPress(item) : undefined}
         >
           {justRead && (
             <View
@@ -245,11 +264,13 @@ function Held({
   label?: string;
   children: ReactNode;
 }) {
+  const moved = useSharedValue(false);
   const gesture = useMemo(() => {
     const { x, y, lift, letGo, tap } = hand;
     const pan = Gesture.Pan()
-      .activateAfterLongPress(180)
+      .activateAfterLongPress(tap ? 180 : 280)
       .onStart((event) => {
+        moved.value = false;
         x.value = event.absoluteX;
         y.value = event.absoluteY;
         runOnJS(lift)(id, event.x, event.y);
@@ -257,20 +278,23 @@ function Held({
       .onUpdate((event) => {
         x.value = event.absoluteX;
         y.value = event.absoluteY;
+        if (Math.abs(event.translationX) + Math.abs(event.translationY) > 10) moved.value = true;
       })
       .onFinalize(() => {
-        runOnJS(letGo)(id);
+        runOnJS(letGo)(id, moved.value);
       });
+    if (!tap) return pan;
     const touch = Gesture.Tap().onEnd(() => {
       runOnJS(tap)(id);
     });
     return Gesture.Exclusive(pan, touch);
-  }, [id, hand]);
+  }, [id, hand, moved]);
   return (
     <GestureDetector gesture={gesture}>
       <View
         collapsable={false}
-        accessible
+        // Arranging by hand it is one button; otherwise the book inside is.
+        accessible={hand.tap !== null}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint="Segure e arraste para mudar de lugar"

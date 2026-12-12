@@ -47,11 +47,12 @@ export function ShelfPage<T extends ShelfBookItem>({
   touchable: boolean;
   /** Room under the bookcase, for what floats there. */
   room: number;
-  /** Arranging by hand. */
+  /** Things can be taken elsewhere (`free`: arranging by hand, with the tray). */
   arrange: {
-    /** Where the tray starts, from the top of the screen. */
+    free: boolean;
+    /** Where the tray (or the tab bar) starts, from the top of the screen. */
     trayTop: number;
-    onChange: (next: ShelfArrangement) => void;
+    onChange: (next: ShelfArrangement, was: ShelfArrangement) => void;
     /** Something is in the hand; `away`: over the tray. */
     onHold: (hold: { away: boolean } | null) => void;
     onRefuse: () => void;
@@ -100,13 +101,17 @@ export function ShelfPage<T extends ShelfBookItem>({
       scrollTo(scroller, 0, Math.min(longest.value, scroll.value + SCROLL_STEP), false);
     }
   }, false);
+  // Only while something is held: an idle frame callback would keep the screen redrawing.
   const active = arrange !== null;
   useEffect(() => {
-    follow.setActive(active);
+    follow.setActive(active && held);
+  }, [active, held, follow]);
+  useEffect(() => {
     if (!active) holding.value = false;
-  }, [active, follow, holding]);
+  }, [active, holding]);
 
   const arranging: Arranging | null = arrange && {
+    free: arrange.free,
     x,
     y,
     holding,

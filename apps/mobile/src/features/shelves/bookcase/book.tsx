@@ -33,6 +33,8 @@ interface BookProps {
   height: number;
   paint: SpinePaint;
   finish: SpineFinish;
+  /** Small, in a picture of a choice: no shadow, top or small print (many are drawn at once). */
+  lite?: boolean;
 }
 
 const LETTERING: Record<SpineLettering, TextStyle> = {
@@ -77,7 +79,7 @@ function Top({ width, color, inset }: { width: number; color: string; inset: num
   );
 }
 
-export function BookSpine({ title, width, height, paint, finish }: BookProps) {
+export function BookSpine({ title, width, height, paint, finish, lite = false }: BookProps) {
   const small = height < 130;
   const lettering = spineLettering(title);
   const text = spineTitle(title);
@@ -88,40 +90,44 @@ export function BookSpine({ title, width, height, paint, finish }: BookProps) {
   const rule = [styles.rule, { borderColor: paint.ink }];
   const size = letteringSize(text, lettering, room, Math.min(small ? 12 : 16, width * 0.44));
   return (
-    <View style={[styles.book, { width, height }]}>
-      <Top width={width} color={darken(paint.base, 0.28)} inset={4} />
+    <View style={[lite ? styles.liteBook : styles.book, { width, height }]}>
+      {!lite && <Top width={width} color={darken(paint.base, 0.28)} inset={4} />}
       <View style={[styles.spine, { backgroundColor: paint.base }]}>
         <Binding finish={finish} />
-        <View style={[rule, { top: small ? 8 : 15 }]} />
-        <View style={[rule, { bottom: small ? 21 : 32 }]} />
-        <Svg
-          width={mark}
-          height={mark}
-          viewBox="0 0 24 24"
-          style={[styles.mark, { left: (width - mark) / 2, bottom: small ? 7 : 11 }]}
-        >
-          <Path d={spineMark(title)} fill={paint.ink} />
-        </Svg>
-        {/* Read from top to bottom, like spines in Brazilian bookshops. */}
-        <View
-          style={[
-            styles.vertical,
-            {
-              width: room,
-              height: width,
-              left: (width - room) / 2,
-              top: head + (room - width) / 2,
-            },
-          ]}
-        >
-          <Text
-            allowFontScaling={false}
-            numberOfLines={1}
-            style={[LETTERING[lettering], styles.printed, { color: paint.ink, fontSize: size }]}
-          >
-            {text}
-          </Text>
-        </View>
+        {!lite && (
+          <>
+            <View style={[rule, { top: small ? 8 : 15 }]} />
+            <View style={[rule, { bottom: small ? 21 : 32 }]} />
+            <Svg
+              width={mark}
+              height={mark}
+              viewBox="0 0 24 24"
+              style={[styles.mark, { left: (width - mark) / 2, bottom: small ? 7 : 11 }]}
+            >
+              <Path d={spineMark(title)} fill={paint.ink} />
+            </Svg>
+            {/* Read from top to bottom, like spines in Brazilian bookshops. */}
+            <View
+              style={[
+                styles.vertical,
+                {
+                  width: room,
+                  height: width,
+                  left: (width - room) / 2,
+                  top: head + (room - width) / 2,
+                },
+              ]}
+            >
+              <Text
+                allowFontScaling={false}
+                numberOfLines={1}
+                style={[LETTERING[lettering], styles.printed, { color: paint.ink, fontSize: size }]}
+              >
+                {text}
+              </Text>
+            </View>
+          </>
+        )}
         <View style={[StyleSheet.absoluteFill, SPINE_LIGHT]} />
       </View>
     </View>
@@ -135,6 +141,7 @@ export function BookCover({
   paint,
   finish,
   cover,
+  lite = false,
 }: BookProps & { cover: string | null }) {
   const lettering = spineLettering(title);
   const text = spineTitle(title);
@@ -148,8 +155,8 @@ export function BookCover({
     6,
   );
   return (
-    <View style={[styles.book, { width, height }]}>
-      <Top width={width} color="#BFAE87" inset={7} />
+    <View style={[lite ? styles.liteBook : styles.book, { width, height }]}>
+      {!lite && <Top width={width} color="#BFAE87" inset={7} />}
       <View style={[styles.face, { backgroundColor: paint.base }]}>
         {cover ? (
           <Image
@@ -183,13 +190,13 @@ export function BookCover({
   );
 }
 
-export function BookLying({ title, width, height, paint, finish }: BookProps) {
+export function BookLying({ title, width, height, paint, finish, lite = false }: BookProps) {
   const lettering = spineLettering(title);
   const text = spineTitle(title);
   const rule = [styles.lyingRule, { borderColor: paint.ink }];
   const size = letteringSize(text, lettering, width - 64, height < 26 ? 10 : 14);
   return (
-    <View style={[styles.lyingBook, { width, height }]}>
+    <View style={[lite ? styles.liteBook : styles.lyingBook, { width, height }]}>
       <View style={[styles.lying, { backgroundColor: paint.base }]}>
         <Binding finish={finish === "leather" ? "cover" : finish} />
         <View style={[rule, { left: 14 }]} />
@@ -214,6 +221,7 @@ export function BookLying({ title, width, height, paint, finish }: BookProps) {
 
 const styles = StyleSheet.create({
   book: { boxShadow: BOOK_SHADOW, borderRadius: 2 },
+  liteBook: { borderRadius: 2 },
   // A trapezoid: narrower at the far end.
   top: {
     position: "absolute",

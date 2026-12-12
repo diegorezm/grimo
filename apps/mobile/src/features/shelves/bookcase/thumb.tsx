@@ -14,18 +14,20 @@ const BOOKS = 10;
  * A small picture of a shelf in a style (the editor's options, the shelves list): the real
  * bookcase with the reader's own books, seen from afar.
  */
-export const BookcaseThumb = memo(function BookcaseThumb({
-  style,
-  items,
-  height = 96,
-  ring,
-}: {
+interface ThumbProps {
   style: ShelfStyle;
   items: readonly ShelfBookItem[];
   height?: number;
   /** Border color when this is the chosen one. */
   ring?: string;
-}) {
+}
+
+export const BookcaseThumb = memo(function BookcaseThumb({
+  style,
+  items,
+  height = 96,
+  ring,
+}: ThumbProps) {
   const [width, setWidth] = useState(0);
   const scale = width / WIDTH;
   return (
@@ -49,13 +51,27 @@ export const BookcaseThumb = memo(function BookcaseThumb({
             minRows={2}
             name=""
             still
+            lite
           />
         </View>
       )}
       {ring && <View style={[styles.ring, { borderColor: ring }]} />}
     </View>
   );
-});
+}, same);
+
+/**
+ * The editor makes each choice's style anew at every change: a picture is drawn again only when
+ * what it shows changed (a tap redraws two or three, not the whole tab).
+ */
+function same(a: ThumbProps, b: ThumbProps) {
+  return (
+    a.items === b.items &&
+    a.height === b.height &&
+    a.ring === b.ring &&
+    (a.style === b.style || JSON.stringify(a.style) === JSON.stringify(b.style))
+  );
+}
 
 const styles = StyleSheet.create({
   room: { borderRadius: 14, overflow: "hidden" },
