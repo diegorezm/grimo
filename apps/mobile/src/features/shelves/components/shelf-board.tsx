@@ -27,6 +27,8 @@ import {
   itemsOn,
   layoutBookcase,
   matchesShelfFilter,
+  ORGANIZE_SORT_LABELS,
+  type OrganizeSort,
   SHELF_LABELS,
   SHELF_MATERIAL_LABELS,
   SHELF_MODEL_LABELS,
@@ -106,7 +108,7 @@ const booksLabel = (n: number) => `${n} ${n === 1 ? "livro" : "livros"}`;
  * by hand, share a picture, the shelf's options) and "Personalizar", which shrinks the bookcase
  * over the editor so every change shows on the whole piece. Tapping a book opens it; holding
  * a book or an object and dragging puts it elsewhere (kept at once, "Desfazer" in the toast);
- * holding one still starts selecting.
+ * holding one and letting go shows how it can stand ("Como fica este livro").
  */
 export function ShelfBoard() {
   const theme = useTheme();
@@ -136,7 +138,7 @@ export function ShelfBoard() {
     now: ShelfArrangement;
     past: ShelfArrangement[];
   } | null>(null);
-  const [hold, setHold] = useState<{ away: boolean } | null>(null);
+  const [hold, setHold] = useState<{ away: boolean; decor: boolean } | null>(null);
   const sight = useRef(0);
   const [far, setFar] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -293,14 +295,26 @@ export function ShelfBoard() {
   }
 
   /** Something was dragged elsewhere on the shelf as it is: kept at once, with a way back. */
-  function moved(next: ShelfArrangement, was: ShelfArrangement) {
+  function moved(next: ShelfArrangement, was: ShelfArrangement, turned = false) {
     const id = page.id ?? undefined;
     const { style } = page;
     const onError = (error: unknown) => toast.failed(error);
+    const away = !turned && next.shelves.flat().length < was.shelves.flat().length;
     arrange.mutate({ id, style, arrangement: next }, { onError });
-    toast.saved("Mudou de lugar", {
+    toast.saved(turned ? "Livro do seu jeito" : away ? "Guardado" : "Mudou de lugar", {
       label: "Desfazer",
       run: () => arrange.mutate({ id, style, arrangement: was }, { onError }),
+    });
+  }
+
+  /** "Organizar agora": the whole shelf in this order (kept on "Pronto"), with a way back. */
+  function organize(sort: OrganizeSort) {
+    if (!editing) return;
+    const was = editing.sort;
+    setEditing({ ...editing, sort });
+    toast.saved(ORGANIZE_SORT_LABELS[sort].done, {
+      label: "Desfazer",
+      run: () => setEditing((now) => (now ? { ...now, sort: was } : now)),
     });
   }
 
@@ -372,8 +386,10 @@ export function ShelfBoard() {
             renderItem={({ item, index: i }) => {
               const active = i === index;
               const hand = active ? arranging : null;
-              const onHold = (next: { away: boolean } | null) =>
-                setHold((was) => (was?.away === next?.away ? was : next));
+              const onHold = (next: { away: boolean; decor: boolean } | null) =>
+                setHold((was) =>
+                  was?.away === next?.away && was?.decor === next?.decor ? was : next,
+                );
               const onRefuse = () => toast.info("Não cabe assim nessa prateleira");
               return (
                 <ShelfPage
@@ -584,6 +600,21 @@ export function ShelfBoard() {
         </Animated.View>
       )}
 
+      {hold?.decor && !arranging && (
+        <View pointerEvents="none" style={[styles.dotsDock, { bottom: insets.bottom + 18 }]}>
+          <Glass
+            style={[
+              styles.putAway,
+              hold.away ? { backgroundColor: theme.glowB, borderColor: theme.accent } : null,
+            ]}
+          >
+            <Text variant="label" color={hold.away ? "accentInk" : "textMuted"}>
+              {hold.away ? "Solte para guardar" : "Arraste até aqui para guardar"}
+            </Text>
+          </Glass>
+        </View>
+      )}
+
       {editing && (
         <CustomizeSheet
           style={editing}
@@ -592,8 +623,9 @@ export function ShelfBoard() {
           owned={shop.decor}
           strings={shop.strings}
           leaves={shop.leaves}
-          arranged={page.arrangement !== null}
+          arranged={page.arrangement !== null && page.arrangement.layout === undefined}
           onChange={setEditing}
+          onOrganize={organize}
           onArrange={startArranging}
           onShop={() => router.push("/shop")}
           onDone={doneEditing}
@@ -935,6 +967,13 @@ const styles = StyleSheet.create({
   },
   center: { flex: 1, textAlign: "center" },
   note: { padding: spacing[3], borderRadius: radius.md },
+  putAway: {
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[3],
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
   chips: { gap: spacing[2], alignItems: "center" },
   dotsDock: { position: "absolute", left: 0, right: 0, alignItems: "center", zIndex: 5 },
   dots: {

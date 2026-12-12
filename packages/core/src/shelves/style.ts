@@ -56,13 +56,14 @@ export const SHELF_LAYOUT_LABELS: Record<ShelfLayout, string> = {
   covers: "De capa",
 };
 
-export const SHELF_SORTS = ["added", "manual", "rainbow", "height"] as const;
+export const SHELF_SORTS = ["added", "manual", "rainbow", "height", "title"] as const;
 export type ShelfSort = (typeof SHELF_SORTS)[number];
 export const SHELF_SORT_LABELS: Record<ShelfSort, string> = {
   added: "Recentes",
   manual: "Meu jeito",
   rainbow: "Arco-íris",
   height: "Altura",
+  title: "Título A–Z",
 };
 
 /** How many books go on a shelf: about four, or as many as fit. */

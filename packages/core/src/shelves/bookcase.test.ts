@@ -218,3 +218,96 @@ describe("arranging by hand", () => {
     expect(itemsOn(mine.shelves)).not.toContain("e3");
   });
 });
+
+describe("each book its own way", () => {
+  const posesOf = (layout: ReturnType<typeof layoutBookcase<Book>>) =>
+    Object.fromEntries(
+      layout.rows
+        .flat(2)
+        .flatMap((piece) => (piece.kind === "decor" ? [] : [[piece.book.key, piece.kind]])),
+    );
+
+  it("keeps a picked pose when the shelf is put in order, and paints its edges", () => {
+    const made = style({ layout: "standing", decor: [] });
+    const first = layoutBookcase(books, made, 360);
+    const turned = turnBook(first.plan, first.arrangement, "e5", "edge", { paint: "gold" })!;
+    expect(turned.picked).toEqual({ e5: "edge" });
+    expect(turned.edges).toEqual({ e5: "gold" });
+    for (const sort of ["title", "rainbow", "height", "added"] as const) {
+      const sorted = layoutBookcase(books, { ...made, sort }, 360, { arrangement: turned });
+      expect(posesOf(sorted).e5).toBe("edge");
+      const piece = sorted.rows.flat(2).find((p) => p.key === "e5");
+      expect(piece?.kind === "edge" && piece.paint).toBe("gold");
+      expectTidy(sorted.plan, sorted.arrangement);
+    }
+  });
+
+  it("goes back to how the shelf puts it", () => {
+    const made = style({ layout: "standing", decor: [] });
+    const first = layoutBookcase(books, made, 360);
+    const turned = turnBook(first.plan, first.arrangement, "e2", "cover")!;
+    const back = turnBook(first.plan, turned, "e2", "spine", { pick: false })!;
+    expect(back.picked).toBeUndefined();
+    expect(back.poses.e2).toBeUndefined();
+  });
+
+  it("piles books with painted edges like lying ones", () => {
+    const made = style({ layout: "standing", decor: [] });
+    const first = layoutBookcase(books, made, 360);
+    let arr = turnBook(first.plan, first.arrangement, "e0", "edge")!;
+    arr = turnBook(first.plan, arr, "e1", "lying")!;
+    const on = arr.shelves.findIndex((shelf) => shelf.some((b) => b.items.includes("e0")));
+    const block = arr.shelves[on]!.find((b) => b.items.includes("e0"))!;
+    const piled = placeItem(first.plan, arr, "e1", on, block.x + 30)!;
+    expect(piled.shelves[on]!.find((b) => b.items.includes("e0"))!.items).toEqual(["e0", "e1"]);
+  });
+});
+
+describe("putting a shelf in order", () => {
+  it("sorts titles with their numbers, keeping a series together", () => {
+    const series = ["Naruto 25", "Bleach 2", "Naruto 1", "Naruto 3"].map((title, i) => ({
+      key: `s${i}`,
+      title,
+      pageCount: 200,
+    }));
+    const laid = layoutBookcase(
+      series,
+      style({ sort: "title", layout: "standing", decor: [] }),
+      360,
+    );
+    const order = laid.rows.flat(2).flatMap((p) => (p.kind === "decor" ? [] : [p.book.title]));
+    expect(order).toEqual(["Bleach 2", "Naruto 1", "Naruto 3", "Naruto 25"]);
+  });
+
+  it("puts a new book in its place in the order the shelf was in, leaving the rest", () => {
+    const made = style({ sort: "title", layout: "standing", decor: [] });
+    const without = books.filter((book) => book.key !== "e15");
+    const sorted = layoutBookcase(without, made, 360);
+    expect(sorted.arrangement.sortedBy).toBe("title");
+    const manual = { ...made, sort: "manual" as const };
+    const laid = layoutBookcase(books, manual, 360, { arrangement: sorted.arrangement });
+    const order = keysOf(laid);
+    const before = [...books].sort((a, b) =>
+      a.title.localeCompare(b.title, "pt-BR", { numeric: true }),
+    );
+    const prev = before[before.findIndex((book) => book.key === "e15") - 1]!.key;
+    expect(order.indexOf("e15")).toBe(order.indexOf(prev) + 1);
+    expect(order.filter((key) => key !== "e15")).toEqual(keysOf(sorted));
+  });
+
+  it("lays an arrangement out again, in its order, when the look changes", () => {
+    const made = style({ sort: "manual", layout: "standing", decor: [] });
+    const first = layoutBookcase(books, made, 360);
+    const moved = placeItem(first.plan, first.arrangement, "e9", 0, 10)!;
+    expect(moved.layout).toBe("standing");
+    const covers = layoutBookcase(books, { ...made, layout: "covers" }, 360, {
+      arrangement: moved,
+    });
+    expect(keysOf(covers)).toEqual(itemsOn(moved.shelves));
+    expect(Object.values(covers.arrangement.poses).every((pose) => pose === "cover")).toBe(true);
+    // Saved without the look (older apps): kept as it is.
+    const { layout: _old, ...legacy } = moved;
+    const kept = layoutBookcase(books, { ...made, layout: "covers" }, 360, { arrangement: legacy });
+    expect(keysOf(kept)).toEqual(itemsOn(moved.shelves));
+  });
+});

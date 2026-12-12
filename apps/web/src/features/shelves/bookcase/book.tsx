@@ -3,6 +3,10 @@ import {
   COVER_LIGHT,
   coverUrl,
   darken,
+  EDGE_LEAVES,
+  EDGE_LIGHT,
+  type EdgePaint,
+  edgePaint,
   LEATHER,
   LINEN,
   LYING_LIGHT,
@@ -22,7 +26,7 @@ import { cn } from "@/utils/cn";
 
 /**
  * The books themselves, with their light, pages and binding: on their feet (the spine), showing
- * the cover, or lying on their side. The web twin of mobile's `bookcase/book.tsx`.
+ * the cover, lying on their side, or lying with the painted edges of their pages out. The web twin of mobile's `bookcase/book.tsx`.
  */
 
 interface BookProps {
@@ -239,6 +243,35 @@ export function BookLying({ title, width, height, paint, finish }: BookProps) {
           {text}
         </span>
         <span className="absolute inset-0" style={LYING_LIGHT} />
+      </span>
+    </span>
+  );
+}
+
+/** Lying with the pages out: their painted edge between the boards ("corte pintado"). */
+export function BookEdge({
+  width,
+  height,
+  paint,
+  edge,
+}: Omit<BookProps, "title" | "finish"> & { edge: EdgePaint }) {
+  return (
+    <span
+      className="relative block rounded-[3px]"
+      style={{
+        width,
+        height,
+        padding: "3px 2px",
+        backgroundColor: darken(paint.base, 0.12),
+        boxShadow: "8px 2px 10px rgba(35,15,45,.34), 0 3px 3px rgba(25,10,30,.5)",
+      }}
+    >
+      <span
+        className="relative block h-full overflow-hidden rounded-[2px]"
+        style={edgePaint(edge, paint.base)}
+      >
+        <span className="absolute inset-0" style={EDGE_LEAVES} />
+        <span className="absolute inset-0" style={EDGE_LIGHT} />
       </span>
     </span>
   );

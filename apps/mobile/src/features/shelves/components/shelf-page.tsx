@@ -52,9 +52,9 @@ export function ShelfPage<T extends ShelfBookItem>({
     free: boolean;
     /** Where the tray (or the tab bar) starts, from the top of the screen. */
     trayTop: number;
-    onChange: (next: ShelfArrangement, was: ShelfArrangement) => void;
+    onChange: (next: ShelfArrangement, was: ShelfArrangement, turned?: boolean) => void;
     /** Something is in the hand; `away`: over the tray. */
-    onHold: (hold: { away: boolean } | null) => void;
+    onHold: (hold: { away: boolean; decor: boolean } | null) => void;
     onRefuse: () => void;
   } | null;
   /** How far the page is scrolled, now and then. */

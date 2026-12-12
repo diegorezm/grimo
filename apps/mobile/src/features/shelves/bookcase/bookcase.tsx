@@ -2,6 +2,7 @@ import {
   bookcaseOf,
   type DecorLevels,
   darken,
+  defaultPose,
   layoutBookcase,
   placeItem,
   removeItem,
@@ -43,8 +44,9 @@ import { materialOf, modelLook, SINK } from "./look";
 import { bookRow, type Hand, type Piece, PieceLook, type ShelfBookItem, ShelfPiece } from "./piece";
 
 /**
- * Taking things elsewhere on the bookcase: on your own shelf, hold one and drag it; in "Arrumar
- * com a mão" (`free`) a tap also turns a book or puts an object away, and there is a spare shelf.
+ * Taking things elsewhere on the bookcase: on your own shelf, hold one and drag it, or hold it
+ * and let go for how it stands ("Como fica este livro"); drag an object to the bottom to put it
+ * away. In "Arrumar com a mão" (`free`) a tap does the same, and there is a spare shelf.
  */
 export interface Arranging {
   free: boolean;
@@ -54,13 +56,14 @@ export interface Arranging {
   holding: SharedValue<boolean>;
   /** How far the page is scrolled. */
   scroll: SharedValue<number>;
-  /** Where the room for the bookcase ends (window points); an object let go below it while
-   * arranging by hand is put away. */
+  /** Where the room for the bookcase ends (window points); an object let go below it is put
+   * away. */
   trayTop: number;
-  /** Let go somewhere else: what it is now, and what it was. */
-  onChange: (next: ShelfArrangement, was: ShelfArrangement) => void;
-  /** Something is in the hand (the page stops scrolling); `away`: it would be put away. */
-  onHold: (hold: { away: boolean } | null) => void;
+  /** Let go somewhere else, or a book turned (`turned`): what it is now, and what it was. */
+  onChange: (next: ShelfArrangement, was: ShelfArrangement, turned?: boolean) => void;
+  /** Something is in the hand (the page stops scrolling); `decor`: an object, `away`: it would
+   * be put away. */
+  onHold: (hold: { away: boolean; decor: boolean } | null) => void;
   /** It doesn't fit that way. */
   onRefuse: () => void;
 }
@@ -183,7 +186,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
         if (!piece || !arranging) return;
         lifting.current = id;
         setChosen(null);
-        arranging.onHold({ away: false });
+        arranging.onHold({ away: false, decor: piece.kind === "decor" });
         gripX.value = atX;
         gripY.value = atY;
         root.current?.measureInWindow((left, top) => {
@@ -198,7 +201,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
       letGo: (id, moved) => {
         if (lifting.current !== id) return;
         lifting.current = null;
-        const { arranging, preview, layout, placed, props } = latest.current;
+        const { arranging, preview, layout, placed } = latest.current;
         if (arranging) {
           arranging.holding.value = false;
           arranging.onHold(null);
@@ -212,11 +215,8 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
         }
         setHeld(null);
         setPreview(null);
-        // Held still and let go, on your shelf: a long press (selecting starts).
-        const piece = placed.find((other) => other.piece.key === id)?.piece;
-        if (!moved && arranging && !arranging.free && piece && piece.kind !== "decor") {
-          props.onLongPress?.(piece.book.item as T);
-        }
+        // Held still and let go: what can be done with it.
+        if (!moved && arranging && placed.some((other) => other.piece.key === id)) setChosen(id);
       },
       tap: free ? tap : null,
     };
@@ -227,8 +227,9 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
     const { held, arranging, layout, preview, pitch, floor, look } = latest.current;
     if (!held || !arranging) return;
     const { geometry, plan, arrangement } = layout;
-    const away = arranging.free && held.kind === "decor" && fingerY > arranging.trayTop;
-    arranging.onHold({ away });
+    const decor = held.kind === "decor";
+    const away = decor && fingerY > arranging.trayTop;
+    arranging.onHold({ away, decor });
     if (away) {
       setPreview(removeItem(arrangement, held.key));
       return;
@@ -291,7 +292,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
     held && !placed.some(({ piece }) => piece.key === held.key)
       ? [{ piece: held, left: -2000, top: 0 }]
       : [];
-  const picked = free && !held && placed.find(({ piece }) => piece.key === chosen);
+  const picked = arranging && !held && placed.find(({ piece }) => piece.key === chosen);
   const inner = width - geometry.side * 2;
   let index = 0;
 
@@ -342,7 +343,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
             ))}
           </View>
         ))}
-        {free && (
+        {(free || chosen !== null) && (
           <Pressable
             accessible={false}
             style={StyleSheet.absoluteFill}
@@ -431,9 +432,21 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
           top={look.panelTop + picked.top}
           width={width}
           pose={layout.arrangement.poses[picked.piece.key] ?? "spine"}
-          onPose={(pose) => {
-            const next = turnBook(plan, layout.arrangement, picked.piece.key, pose);
-            if (next) arranging.onChange(next, layout.arrangement);
+          paint={layout.arrangement.edges?.[picked.piece.key] ?? "cover"}
+          picked={layout.arrangement.picked?.[picked.piece.key] !== undefined}
+          onPose={(pose, paint) => {
+            const next = turnBook(plan, layout.arrangement, picked.piece.key, pose, { paint });
+            if (next) arranging.onChange(next, layout.arrangement, true);
+            else arranging.onRefuse();
+            // With its pages out, the color for them is chosen next.
+            if (pose !== "edge") setChosen(null);
+          }}
+          onReset={() => {
+            const key = picked.piece.key;
+            const next = turnBook(plan, layout.arrangement, key, defaultPose(style), {
+              pick: false,
+            });
+            if (next) arranging.onChange(next, layout.arrangement, true);
             else arranging.onRefuse();
             setChosen(null);
           }}

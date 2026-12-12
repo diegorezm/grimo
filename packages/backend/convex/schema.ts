@@ -1,10 +1,13 @@
 import {
   ACTIVITY_KINDS,
   ARCH_TRIMS,
+  BOOK_POSES,
   BOOK_REVIEW_STATUSES,
+  EDGE_PAINTS,
   FEELINGS,
   LEGAL_DOCUMENTS,
   NOTIFICATION_KINDS,
+  ORGANIZE_SORTS,
   PER_SHELF,
   POST_KINDS,
   REPORT_REASONS,
@@ -57,10 +60,15 @@ export const shelfStyle = v.object({
 export const shelfArrangement = v.object({
   width: v.number(),
   cells: v.number(),
-  poses: v.record(v.string(), v.union(v.literal("cover"), v.literal("lying"))),
+  poses: v.record(v.string(), v.union(v.literal("cover"), v.literal("lying"), v.literal("edge"))),
   shelves: v.array(
     v.array(v.object({ x: v.number(), items: v.array(v.string()), lean: v.optional(v.boolean()) })),
   ),
+  // Newer, absent on arrangements saved before them.
+  picked: v.optional(v.record(v.string(), literals(BOOK_POSES))),
+  edges: v.optional(v.record(v.string(), literals(EDGE_PAINTS))),
+  sortedBy: v.optional(literals(ORGANIZE_SORTS)),
+  layout: v.optional(literals(SHELF_LAYOUTS)),
 });
 
 /** A spine in its cover's colors (`@grimo/core` `SpineColors`). */

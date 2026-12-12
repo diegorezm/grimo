@@ -3,6 +3,10 @@ import {
   COVER_LIGHT,
   coverUrl,
   darken,
+  EDGE_LEAVES,
+  EDGE_LIGHT,
+  type EdgePaint,
+  edgePaint,
   LEATHER,
   LINEN,
   LYING_LIGHT,
@@ -24,7 +28,7 @@ import { Fonts } from "@/constants/theme";
 
 /**
  * The books themselves, with their light, pages and binding: on their feet (the spine), showing
- * the cover, or lying on their side.
+ * the cover, lying on their side, or lying with the painted edges of their pages out.
  */
 
 interface BookProps {
@@ -219,6 +223,26 @@ export function BookLying({ title, width, height, paint, finish, lite = false }:
   );
 }
 
+/** Lying with the pages out: their painted edge between the boards ("corte pintado"). */
+export function BookEdge({
+  width,
+  height,
+  paint,
+  edge,
+  lite = false,
+}: Omit<BookProps, "title" | "finish"> & { edge: EdgePaint }) {
+  return (
+    <View style={[lite ? styles.liteBook : styles.lyingBook, { width, height }]}>
+      <View style={[styles.boards, { backgroundColor: darken(paint.base, 0.12) }]}>
+        <View style={[styles.leaves, edgePaint(edge, paint.base)]}>
+          {!lite && <View style={[StyleSheet.absoluteFill, EDGE_LEAVES]} />}
+          <View style={[StyleSheet.absoluteFill, EDGE_LIGHT]} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   book: { boxShadow: BOOK_SHADOW, borderRadius: 2 },
   liteBook: { borderRadius: 2 },
@@ -307,4 +331,13 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   lyingTitle: { marginHorizontal: 24, textAlign: "center" },
+  // The boards stand out a little past the pages, all around.
+  boards: {
+    flex: 1,
+    overflow: "hidden",
+    borderRadius: 3,
+    paddingVertical: 3,
+    paddingHorizontal: 2,
+  },
+  leaves: { flex: 1, overflow: "hidden", borderRadius: 2 },
 });

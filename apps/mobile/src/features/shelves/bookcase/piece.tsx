@@ -19,7 +19,7 @@ import { Text } from "@/components/ui";
 import { shelfDecorColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { landAt } from "@/lib/motion";
-import { BookCover, BookLying, BookSpine } from "./book";
+import { BookCover, BookEdge, BookLying, BookSpine } from "./book";
 import { DecorPiece } from "./decor";
 import { type Material, paintOf } from "./look";
 
@@ -120,6 +120,7 @@ export function PieceLook({
     lite,
   };
   if (piece.kind === "cover") return <BookCover {...look} cover={book.coverUrl} />;
+  if (piece.kind === "edge") return <BookEdge {...look} edge={piece.paint} />;
   return piece.kind === "lying" ? <BookLying {...look} /> : <BookSpine {...look} />;
 }
 
@@ -197,7 +198,7 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
           )}
           {look}
         </Touch>
-        {justRead && piece.kind !== "lying" && (
+        {justRead && piece.kind !== "lying" && piece.kind !== "edge" && (
           <Svg
             width={14}
             height={14}
@@ -207,7 +208,7 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
             <Path d="M7 0l1.6 5.4L14 7l-5.4 1.6L7 14l-1.6-5.4L0 7l5.4-1.6z" fill={theme.gold} />
           </Svg>
         )}
-        {reading && piece.kind !== "lying" && (
+        {reading && piece.kind !== "lying" && piece.kind !== "edge" && (
           <Ribbon
             left={piece.kind === "cover" ? width * 0.66 : width / 2 - 4.5}
             progress={readingProgress(entry.currentPage ?? 0, book.pageCount)}
@@ -248,6 +249,7 @@ function same(a: Props, b: Props) {
     p.height === q.height &&
     p.layer === q.layer &&
     (p.kind !== "spine" || q.kind !== "spine" || p.lean === q.lean) &&
+    (p.kind !== "edge" || q.kind !== "edge" || p.paint === q.paint) &&
     (p.kind === "decor" || q.kind === "decor" || p.book.item === q.book.item)
   );
 }

@@ -4,13 +4,13 @@ import {
   applyShelfChoice,
   type DecorProgress,
   deviceTimeZone,
-  PER_SHELF,
-  PER_SHELF_LABELS,
+  ORGANIZE_SORT_LABELS,
+  ORGANIZE_SORTS,
+  type OrganizeSort,
   presetOf,
   randomStyle,
   SHELF_DECOR_LABELS,
   SHELF_LAYOUT_LABELS,
-  SHELF_LAYOUTS,
   SHELF_LIGHT_LABELS,
   SHELF_LIGHTS,
   SHELF_MATERIAL_LABELS,
@@ -18,8 +18,6 @@ import {
   SHELF_MODEL_LABELS,
   SHELF_MODELS,
   SHELF_PRESETS,
-  SHELF_SORT_LABELS,
-  SHELF_SORTS,
   SHELF_STRING_LABELS,
   type ShelfDecor,
   type ShelfString,
@@ -44,7 +42,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { Icon, Text } from "@/components/ui";
+import { Chip, Icon, Text } from "@/components/ui";
 import { Fonts, radius, spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { DECOR_PICTURES } from "../bookcase/decor";
@@ -53,6 +51,14 @@ import { BookcaseThumb } from "../bookcase/thumb";
 import { Leaf } from "./shop";
 
 const TABS = ["Prontos", "Móvel", "Cor", "Livros", "Enfeites", "Luz"] as const;
+/** "Como mostrar": in pilhas only stays while a shelf still uses it. */
+const SHOWN_LAYOUTS = ["standing", "mixed", "covers", "stacks"] as const;
+const LAYOUT_NAMES: Record<(typeof SHOWN_LAYOUTS)[number], string> = {
+  standing: "Lombadas",
+  mixed: "Misturado",
+  covers: "Capas",
+  stacks: SHELF_LAYOUT_LABELS.stacks,
+};
 type Tab = (typeof TABS)[number];
 
 /** How the sheet moves: one smooth ease, no bounce. */
@@ -90,6 +96,7 @@ export function CustomizeSheet({
   leaves,
   arranged,
   onChange,
+  onOrganize,
   onArrange,
   onShop,
   onDone,
@@ -104,9 +111,12 @@ export function CustomizeSheet({
   strings: readonly ShelfString[];
   /** The reader's leaves, to spend in the shop. */
   leaves: number;
-  /** Whether the reader arranged this shelf by hand. */
+  /** The reader arranged this shelf by hand before the look was kept with it: another look
+   * can't keep that arrangement. */
   arranged: boolean;
   onChange: (style: ShelfStyle) => void;
+  /** "Organizar agora": the whole shelf in this order, once (the reader moves things after). */
+  onOrganize: (sort: OrganizeSort) => void;
   /** "Arrumar com a mão". */
   onArrange: () => void;
   /** "Lojinha". */
@@ -167,7 +177,7 @@ export function CustomizeSheet({
   }
   const [season] = useState(() => seasonsOn(toDayKey(new Date(), deviceTimeZone()))[0]);
   const arrange = (wide: boolean) => (
-    <Banner wide={wide} title="Arrumar" hint="Arraste com a mão" onPress={onArrange}>
+    <Banner wide={wide} title="Arrumar enfeites" hint="Arraste com a mão" onPress={onArrange}>
       <Svg
         width={26}
         height={26}
@@ -302,33 +312,62 @@ export function CustomizeSheet({
               ))}
             {tab === "Móvel" &&
               SHELF_MODELS.map((model) => choice("model", model, SHELF_MODEL_LABELS[model].name))}
-            {tab === "Cor" &&
-              SHELF_MATERIALS.map((material) =>
-                choice("material", material, SHELF_MATERIAL_LABELS[material].name),
-              )}
-            {tab === "Livros" && (
+            {tab === "Cor" && (
               <>
-                {arrange(true)}
-                <Section label="Lombada" />
+                <Section label="Estante" />
+                {SHELF_MATERIALS.map((material) =>
+                  choice("material", material, SHELF_MATERIAL_LABELS[material].name),
+                )}
+                <Section label="Lombadas" />
                 {SPINE_FINISHES.map((finish) =>
                   choice("finish", finish, SPINE_FINISH_LABELS[finish].name),
                 )}
-                <Section label="Posição" />
-                {SHELF_LAYOUTS.map((layout) =>
-                  // By hand, everything stays where the reader put it: choosing a way leaves that.
+              </>
+            )}
+            {tab === "Livros" && (
+              <>
+                <Section label="Como mostrar" />
+                {SHOWN_LAYOUTS.filter(
+                  (layout) => layout !== "stacks" || style.layout === layout,
+                ).map((layout) =>
+                  // The same books in the same order, shown another way. An arrangement from
+                  // before the look was kept with it can't follow: the shelf orders itself.
                   choice(
                     "layout",
                     layout,
-                    SHELF_LAYOUT_LABELS[layout],
+                    LAYOUT_NAMES[layout],
                     style.sort === "manual" && arranged ? { sort: "added" } : {},
                   ),
                 )}
-                <Section label="Ordem" />
-                {SHELF_SORTS.map((sort) => choice("sort", sort, SHELF_SORT_LABELS[sort]))}
-                <Section label="Por prateleira" />
-                {PER_SHELF.map((perShelf) =>
-                  choice("perShelf", perShelf, PER_SHELF_LABELS[perShelf]),
-                )}
+                <Section label="Organizar agora" />
+                <View style={styles.organize}>
+                  {ORGANIZE_SORTS.map((sort) => (
+                    <Chip
+                      key={sort}
+                      label={ORGANIZE_SORT_LABELS[sort].name}
+                      active={style.sort === sort}
+                      onPress={() => onOrganize(sort)}
+                    />
+                  ))}
+                </View>
+                <View style={styles.tip}>
+                  <Svg
+                    width={20}
+                    height={20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke={theme.accent}
+                    strokeWidth={1.7}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Path d={HAND_ICON} />
+                  </Svg>
+                  <Text variant="small" color="textMuted" style={styles.tipText}>
+                    Segure um livro na estante para mudar de lugar ou de jeito: em pé, de capa,
+                    deitado ou com o corte pintado.
+                  </Text>
+                </View>
               </>
             )}
             {tab === "Enfeites" && (
@@ -573,6 +612,15 @@ const styles = StyleSheet.create({
   bodyContent: { paddingHorizontal: spacing[4], paddingVertical: spacing[1] },
   grid: { flexDirection: "row", flexWrap: "wrap", columnGap: "2.6%", rowGap: spacing[3] },
   section: { width: "100%", marginTop: spacing[1], marginBottom: -4 },
+  organize: { width: "100%", flexDirection: "row", flexWrap: "wrap", gap: spacing[2] },
+  tip: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing[2],
+    marginTop: spacing[2],
+  },
+  tipText: { flex: 1 },
   bold: { fontFamily: Fonts.sansHeavy },
   banner: {
     minHeight: 56,

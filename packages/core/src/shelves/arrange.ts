@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SHELF_DECOR_SIZE, type ShelfDecor } from "./objects";
 import { titleHash } from "./spine";
-import type { ShelfModel, ShelfStyle } from "./style";
+import type { ShelfLayout, ShelfModel, ShelfSort, ShelfStyle } from "./style";
 
 /**
  * Where things stand on a shelf and how they move: the sizes of books and objects, the
@@ -95,14 +95,46 @@ export type BookcaseGeometry = ReturnType<typeof bookcaseGeometry>;
 // Arrangements
 // ---------------------------------------------------------------------------------------------
 
-/** How a book is put: on its feet, showing its cover, or lying on its side. */
-export const BOOK_POSES = ["spine", "cover", "lying"] as const;
+/**
+ * How a book is put: on its feet, showing its cover, lying on its side, or lying with its pages
+ * out to show their painted edges ("corte pintado").
+ */
+export const BOOK_POSES = ["spine", "cover", "lying", "edge"] as const;
 export type BookPose = (typeof BOOK_POSES)[number];
 export const BOOK_POSE_LABELS: Record<BookPose, string> = {
   spine: "Em pé",
-  cover: "Capa",
+  cover: "De capa",
   lying: "Deitado",
+  edge: "Corte pintado",
 };
+/** Poses that lie on the shelf: they pile up. */
+export const liesDown = (pose: BookPose | undefined) => pose === "lying" || pose === "edge";
+
+/** The paint on a book's page edges: in the cover's colors, or one of the usual ones. */
+export const EDGE_PAINTS = ["cover", "gold", "red", "blue", "pink", "black", "pattern"] as const;
+export type EdgePaint = (typeof EDGE_PAINTS)[number];
+export const EDGE_PAINT_LABELS: Record<EdgePaint, string> = {
+  cover: "Da capa",
+  gold: "Dourado",
+  red: "Vermelho",
+  blue: "Azul",
+  pink: "Rosa",
+  black: "Preto",
+  pattern: "Estampado",
+};
+
+/** The orders that put a whole shelf in order at once ("Organizar agora"). */
+export const ORGANIZE_SORTS = ["added", "title", "rainbow", "height"] as const;
+export type OrganizeSort = (typeof ORGANIZE_SORTS)[number];
+/** "Organizar agora": the button, and what the toast says after it. */
+export const ORGANIZE_SORT_LABELS: Record<OrganizeSort, { name: string; done: string }> = {
+  added: { name: "Recentes primeiro", done: "Organizado: recentes primeiro" },
+  title: { name: "Título A–Z", done: "Organizado por título" },
+  rainbow: { name: "Por cor", done: "Organizado por cor" },
+  height: { name: "Por tamanho", done: "Organizado por tamanho" },
+};
+export const isOrganizeSort = (sort: ShelfSort): sort is OrganizeSort =>
+  (ORGANIZE_SORTS as readonly string[]).includes(sort);
 
 /** An object's id among the things on a shelf (books use their entry id). */
 const DECOR_PREFIX = "decor:";
@@ -132,7 +164,27 @@ export interface ShelfArrangement {
   poses: Record<string, Exclude<BookPose, "spine">>;
   /** Shelves, left to right and top to bottom. */
   shelves: ShelfBlock[][];
+  /**
+   * How the reader chose to put some books ("Como fica este livro"): they stay so whatever the
+   * shelf's look, and when it is put in order.
+   */
+  picked?: Record<string, BookPose>;
+  /** The paint on the page edges of the books that show them. */
+  edges?: Record<string, EdgePaint>;
+  /** The order the shelf was in before it was arranged: new books go in their place in it. */
+  sortedBy?: OrganizeSort;
+  /** The look ("Como mostrar") it was arranged in: another one lays it out again, in order. */
+  layout?: ShelfLayout;
 }
+
+/** What an arrangement keeps about the reader's choices whatever moves. */
+export type ArrangementChoices = Pick<ShelfArrangement, "picked" | "edges" | "sortedBy" | "layout">;
+export const choicesOf = ({ picked, edges, sortedBy, layout }: ArrangementChoices) => ({
+  ...(picked && Object.keys(picked).length > 0 ? { picked } : {}),
+  ...(edges && Object.keys(edges).length > 0 ? { edges } : {}),
+  ...(sortedBy ? { sortedBy } : {}),
+  ...(layout ? { layout } : {}),
+});
 
 const MAX_ARRANGED_ITEMS = 2000;
 const itemSchema = z.string().min(1).max(64);
@@ -141,7 +193,11 @@ export const shelfArrangementSchema = z
   .object({
     width: z.number().min(60).max(4000),
     cells: z.number().int().min(1).max(2),
-    poses: z.record(itemSchema, z.enum(["cover", "lying"])),
+    poses: z.record(itemSchema, z.enum(["cover", "lying", "edge"])),
+    picked: z.record(itemSchema, z.enum(BOOK_POSES)).optional(),
+    edges: z.record(itemSchema, z.enum(EDGE_PAINTS)).optional(),
+    sortedBy: z.enum(ORGANIZE_SORTS).optional(),
+    layout: z.enum(["mixed", "standing", "stacks", "covers"]).optional(),
     shelves: z
       .array(
         z
@@ -191,10 +247,19 @@ export function pruneArrangement(
       .map((block) => ({ ...block, items: block.items.filter(take) }))
       .filter((block) => block.items.length > 0),
   );
-  const poses = Object.fromEntries(
-    Object.entries(arrangement.poses).filter(([id]) => seen.has(id)),
-  ) as ShelfArrangement["poses"];
-  return { ...arrangement, poses, shelves };
+  const only = <V>(record: Record<string, V> | undefined) =>
+    record && Object.fromEntries(Object.entries(record).filter(([id]) => seen.has(id)));
+  const poses = only(arrangement.poses) as ShelfArrangement["poses"];
+  return {
+    ...arrangement,
+    poses,
+    shelves,
+    ...choicesOf({
+      ...arrangement,
+      picked: only(arrangement.picked),
+      edges: only(arrangement.edges),
+    }),
+  };
 }
 
 export interface BookcaseBook {
@@ -246,7 +311,7 @@ export function shelfPlan<T extends BookcaseBook>(
     if (pose === "cover") {
       return { width: Math.round(cover.width * k), height: Math.round(cover.height * k) };
     }
-    if (pose === "lying") {
+    if (liesDown(pose)) {
       const h = titleHash(title);
       return {
         width: Math.round((138 + ((h >>> 4) % 15)) * (small ? 0.78 : 1)),
@@ -396,14 +461,14 @@ export function placeItem<T extends BookcaseBook>(
   const shelf = shelves[at]!;
   const size = plan.sizeOf(id, poses);
   const object = decorOfItem(id) !== null;
-  const lies = !object && poses[id] === "lying";
+  const lies = !object && liesDown(poses[id]);
   if (lies || object) {
     const pile = shelf.findIndex((block) => {
       const books = block.items.filter((item) => !decorOfItem(item));
       const w = blockWidth(plan, block, poses);
       return (
         books.length > 0 &&
-        books.every((item) => poses[item] === "lying") &&
+        books.every((item) => liesDown(poses[item])) &&
         (lies ? books.length < MAX_PILE : books.length === block.items.length) &&
         (lies || size.width <= w) &&
         x > block.x + w * 0.12 &&
@@ -449,12 +514,17 @@ export function addItem<T extends BookcaseBook>(
   return { ...arrangement, shelves };
 }
 
-/** A book turned to another pose, where it is. Null when it doesn't fit that way. */
+/**
+ * A book turned to another pose where it is, kept as the reader's choice (`paint`: its page
+ * edges, when they show). `pick: false`: back to how the shelf puts it. Null when it doesn't fit
+ * that way.
+ */
 export function turnBook<T extends BookcaseBook>(
   plan: ShelfPlan<T>,
   arrangement: ShelfArrangement,
   id: string,
   pose: BookPose,
+  { paint, pick = true }: { paint?: EdgePaint; pick?: boolean } = {},
 ): ShelfArrangement | null {
   const has = (block: ShelfBlock) => block.items.includes(id);
   const at = arrangement.shelves.findIndex((shelf) => shelf.some(has));
@@ -463,8 +533,25 @@ export function turnBook<T extends BookcaseBook>(
   const middle = block.x + blockWidth(plan, block, arrangement.poses) / 2;
   const { [id]: _was, ...rest } = arrangement.poses;
   const poses = pose === "spine" ? rest : { ...rest, [id]: pose };
-  return placeItem(plan, { ...arrangement, poses }, id, at, middle);
+  const { [id]: _picked, ...picked } = arrangement.picked ?? {};
+  const { [id]: _paint, ...edges } = arrangement.edges ?? {};
+  const { picked: _p, edges: _e, ...base } = arrangement;
+  const turned: ShelfArrangement = {
+    ...base,
+    poses,
+    ...choicesOf({
+      ...arrangement,
+      picked: pick ? { ...picked, [id]: pose } : picked,
+      edges:
+        pose === "edge" ? { ...edges, [id]: paint ?? arrangement.edges?.[id] ?? "cover" } : edges,
+    }),
+  };
+  return placeItem(plan, turned, id, at, middle);
 }
+
+/** How the shelf puts a book nobody chose a pose for. */
+export const defaultPose = (style: Pick<ShelfStyle, "layout">): BookPose =>
+  style.layout === "covers" ? "cover" : "spine";
 
 /**
  * The reader's arrangement on this bookcase: books that left the shelf and objects put away are
@@ -475,14 +562,15 @@ export function fitArrangement<T extends BookcaseBook>(
   plan: ShelfPlan<T>,
   saved: ShelfArrangement,
   minRows = 4,
+  /** The books in the order the shelf was in before it was arranged (`saved.sortedBy`). */
+  sorted?: readonly T[],
 ): ShelfArrangement {
   const { geometry, style } = plan;
   const { cell: width, cells, pad } = geometry;
   const wanted = new Set(style.decor.map(decorItem));
-  const { poses, shelves: kept } = pruneArrangement(
-    saved,
-    (id) => plan.byKey.has(id) || wanted.has(id),
-  );
+  const pruned = pruneArrangement(saved, (id) => plan.byKey.has(id) || wanted.has(id));
+  const { shelves: kept } = pruned;
+  const poses = { ...pruned.poses };
   let shelves: ShelfBlock[][] = [];
   if (saved.cells === cells) {
     // A much wider shelf holds several of the saved ones, side by side.
@@ -522,10 +610,52 @@ export function fitArrangement<T extends BookcaseBook>(
   while (shelves.length > least && shelves[shelves.length - 1]!.length === 0) shelves.pop();
   while (shelves.length < least || shelves.length % cells) shelves.push([]);
 
-  let result: ShelfArrangement = { width, cells, poses, shelves };
+  let result: ShelfArrangement = {
+    width,
+    cells,
+    poses,
+    shelves,
+    ...choicesOf({ ...pruned, layout: pruned.layout ?? style.layout }),
+  };
   const there = new Set(itemsOn(shelves));
-  for (const id of [...plan.books.map((book) => book.key), ...wanted]) {
-    if (!there.has(id)) result = addItem(plan, result, id);
+  const order = (sorted ?? plan.books).map((book) => book.key);
+  for (const id of order) {
+    if (there.has(id)) continue;
+    // A new book: as the shelf shows them, and in its place in the order the shelf was in.
+    const pose = defaultPose(style);
+    if (pose !== "spine") result = { ...result, poses: { ...result.poses, [id]: pose } };
+    result = (sorted && besideInOrder(plan, result, id, order)) || addItem(plan, result, id);
+    there.add(id);
   }
+  for (const id of wanted) if (!there.has(id)) result = addItem(plan, result, id);
   return result;
+}
+
+/** A new book put right after the one before it in `order` (or before the one after it). */
+function besideInOrder<T extends BookcaseBook>(
+  plan: ShelfPlan<T>,
+  arrangement: ShelfArrangement,
+  id: string,
+  order: readonly string[],
+): ShelfArrangement | null {
+  const index = order.indexOf(id);
+  const find = (key: string) => {
+    for (let at = 0; at < arrangement.shelves.length; at++) {
+      const block = arrangement.shelves[at]!.find((other) => other.items.includes(key));
+      if (block) return { at, block };
+    }
+    return null;
+  };
+  const { width } = plan.sizeOf(id, arrangement.poses);
+  for (let i = index - 1; i >= 0; i--) {
+    const found = find(order[i]!);
+    if (!found) continue;
+    const end = found.block.x + blockWidth(plan, found.block, arrangement.poses);
+    return placeItem(plan, arrangement, id, found.at, end + BLOCK_GAP + width / 2);
+  }
+  for (let i = index + 1; i < order.length; i++) {
+    const found = find(order[i]!);
+    if (found) return placeItem(plan, arrangement, id, found.at, found.block.x - width / 2);
+  }
+  return null;
 }

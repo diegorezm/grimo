@@ -1,14 +1,20 @@
 import {
+  type ArrangementChoices,
   addItem,
   BLOCK_GAP,
   type BookcaseBook,
   type BookcaseGeometry,
   type BookPose,
   blockWidth,
+  choicesOf,
   decorItem,
   decorOfItem,
+  type EdgePaint,
   fitArrangement,
+  isOrganizeSort,
+  itemsOn,
   LEAN_ROOM,
+  liesDown,
   type ShelfArrangement,
   type ShelfBlock,
   type ShelfPlan,
@@ -43,13 +49,19 @@ export function applyManualOrder<T extends { key: string }>(
   return [...books.filter((book) => !place.has(book.key)), ...placed];
 }
 
-function sortBooks<T extends BookcaseBook>(
+export function sortBooks<T extends BookcaseBook>(
   books: readonly T[],
   sort: ShelfSort,
   order: readonly string[],
 ): T[] {
   if (sort === "added") return [...books];
   if (sort === "manual") return applyManualOrder(books, order);
+  if (sort === "title") {
+    // Numbers as numbers: volume 2 before volume 10, a series together.
+    return [...books].sort((a, b) =>
+      a.title.localeCompare(b.title, "pt-BR", { numeric: true, sensitivity: "base" }),
+    );
+  }
   const sized = books.map((book) => ({ book, size: spineSize(book.title, book.pageCount) }));
   // Rainbow: by the cover's own hue when known, else by the shelf's tone.
   const hue = (item: (typeof sized)[number]) =>
@@ -87,12 +99,17 @@ const PATTERN_WIDTH = 330;
 const BOX_WIDTH = 160;
 const COVER_GAP = 11;
 
-/** The shelves filled by the style: books in `ordered`, objects at alternating ends. */
+/**
+ * The shelves filled by the style: books in `ordered`, objects at alternating ends. The books
+ * the reader picked a pose for (`choices.picked`) keep it wherever they land.
+ */
 export function autoArrange<T extends BookcaseBook>(
   plan: ShelfPlan<T>,
   ordered: readonly T[],
   minRows = 4,
+  choices: ArrangementChoices = {},
 ): ShelfArrangement {
+  const picked = choices.picked ?? {};
   const { style, geometry } = plan;
   const { cell: width, pad, cells } = geometry;
   const box = cells > 1;
@@ -119,10 +136,22 @@ export function autoArrange<T extends BookcaseBook>(
     const steps = full ? pattern + (style.layout === "covers" ? "c" : "s").repeat(60) : pattern;
     for (const step of steps) {
       if (next >= ordered.length) break;
-      const pile = step === "l" && next + 2 < ordered.length;
+      const own = picked[ordered[next]!.key];
+      // A pile takes books nobody chose another pose for.
+      const pile =
+        !own &&
+        step === "l" &&
+        next + 2 < ordered.length &&
+        ordered.slice(next, next + 3).every((book) => {
+          const chose = picked[book.key];
+          return !chose || liesDown(chose);
+        });
       const items = ordered.slice(next, next + (pile ? 3 : 1)).map((book) => book.key);
-      const pose: BookPose = pile ? "lying" : step === "c" ? "cover" : "spine";
-      for (const id of items) if (pose !== "spine") poses[id] = pose;
+      const pose: BookPose = own ?? (pile ? "lying" : step === "c" ? "cover" : "spine");
+      for (const id of items) {
+        const its = pile ? (picked[id] ?? "lying") : pose;
+        if (its !== "spine") poses[id] = its;
+      }
       const w = Math.max(...items.map((id) => plan.sizeOf(id, poses).width));
       // The cat sleeps on the first pile it finds.
       const sleeps = pile && reserve > 0 && object === decorItem("cat");
@@ -168,7 +197,13 @@ export function autoArrange<T extends BookcaseBook>(
     shelves.push(shelf);
   }
   // More objects than shelves: wherever there is room.
-  const filled: ShelfArrangement = { width, cells, poses, shelves };
+  const filled: ShelfArrangement = {
+    width,
+    cells,
+    poses,
+    shelves,
+    ...choicesOf({ ...choices, layout: style.layout }),
+  };
   return decor.reduce((made, item) => addItem(plan, made, decorItem(item)), filled);
 }
 
@@ -191,6 +226,7 @@ interface Placed {
 export type BookcasePiece<T> =
   | (Placed & { kind: "spine"; book: T; tone: number; lean: boolean })
   | (Placed & { kind: "cover" | "lying"; book: T; tone: number })
+  | (Placed & { kind: "edge"; book: T; tone: number; paint: EdgePaint })
   | (Placed & { kind: "decor"; decor: ShelfDecor });
 
 export interface Bookcase<T extends BookcaseBook> {
@@ -213,7 +249,7 @@ const PILE_NUDGE = [0, 4, -3, 2];
 function shelfPieces<T extends BookcaseBook>(
   plan: ShelfPlan<T>,
   shelf: readonly ShelfBlock[],
-  poses: ShelfArrangement["poses"],
+  { poses, edges }: ShelfArrangement,
 ): BookcasePiece<T>[] {
   return shelf.flatMap((block) => {
     const w = blockWidth(plan, block, poses);
@@ -239,6 +275,9 @@ function shelfPieces<T extends BookcaseBook>(
       if (!book) return [];
       const { tone } = spineSize(book.title, book.pageCount);
       const pose = poses[id];
+      if (pose === "edge") {
+        return [{ ...placed, kind: "edge", book, tone, paint: edges?.[id] ?? "cover" }];
+      }
       return pose
         ? [{ ...placed, kind: pose, book, tone }]
         : [{ ...placed, kind: "spine", book, tone, lean: block.lean ?? false }];
@@ -252,7 +291,7 @@ export function bookcaseOf<T extends BookcaseBook>(
   arrangement: ShelfArrangement,
 ): Bookcase<T> {
   const { geometry } = plan;
-  const pieces = arrangement.shelves.map((shelf) => shelfPieces(plan, shelf, arrangement.poses));
+  const pieces = arrangement.shelves.map((shelf) => shelfPieces(plan, shelf, arrangement));
   const rows: BookcasePiece<T>[][][] = [];
   for (let i = 0; i < pieces.length; i += geometry.cells) {
     rows.push(pieces.slice(i, i + geometry.cells));
@@ -263,8 +302,10 @@ export function bookcaseOf<T extends BookcaseBook>(
 
 /**
  * Lays a shelf out: the reader's own arrangement when there is one and the order is theirs
- * ("Do meu jeito"), else filled by the style. At least `minRows` rows, so the bookcase fills
- * the screen even with few books.
+ * ("Do meu jeito"), else filled by the style in the shelf's order ("Organizar agora"), with the
+ * poses the reader picked. An arrangement made in another look is laid out again in this one,
+ * in the same order. At least `minRows` rows, so the bookcase fills the screen even with few
+ * books.
  */
 export function layoutBookcase<T extends BookcaseBook>(
   books: readonly T[],
@@ -282,10 +323,23 @@ export function layoutBookcase<T extends BookcaseBook>(
   } = {},
 ): Bookcase<T> {
   const plan = shelfPlan(books, style, width);
+  if (arrangement && style.sort === "manual") {
+    const { sortedBy, layout } = arrangement;
+    if (layout && layout !== style.layout) {
+      const inOrder = itemsOn(arrangement.shelves).filter((id) => plan.byKey.has(id));
+      const ordered = applyManualOrder(books, inOrder);
+      return bookcaseOf(plan, autoArrange(plan, ordered, minRows, arrangement));
+    }
+    const sorted = sortedBy ? sortBooks(books, sortedBy, order) : undefined;
+    return bookcaseOf(plan, fitArrangement(plan, arrangement, minRows, sorted));
+  }
+  const sortedBy = isOrganizeSort(style.sort) ? style.sort : undefined;
   return bookcaseOf(
     plan,
-    arrangement && style.sort === "manual"
-      ? fitArrangement(plan, arrangement, minRows)
-      : autoArrange(plan, sortBooks(books, style.sort, order), minRows),
+    autoArrange(plan, sortBooks(books, style.sort, order), minRows, {
+      picked: arrangement?.picked,
+      edges: arrangement?.edges,
+      sortedBy,
+    }),
   );
 }

@@ -1,3 +1,4 @@
+import type { EdgePaint } from "./arrange";
 import { contrastOf, rgbOf, type SpineColors } from "./palette";
 import type { SpineFinish } from "./style";
 
@@ -146,4 +147,65 @@ export const LEATHER: Paint = {
     "linear-gradient(180deg, rgba(0,0,0,0) 78%, rgba(0,0,0,0.5) 78%, rgba(0,0,0,0.5) 81%, rgba(255,214,150,0.26) 81%, rgba(255,214,150,0.26) 88%, rgba(0,0,0,0.4) 88%, rgba(0,0,0,0.4) 93%, rgba(0,0,0,0) 93%)",
   backgroundSize: "100% 42px",
   backgroundRepeat: "repeat",
+};
+
+/** Painted page edges, light to dark across the edge. */
+const EDGE_COLORS: Record<Exclude<EdgePaint, "cover" | "pattern">, readonly [string, string]> = {
+  gold: ["#F4DA8E", "#B07F2A"],
+  red: ["#D13A47", "#86182A"],
+  blue: ["#5585C9", "#203F72"],
+  pink: ["#F4B2CA", "#C45F88"],
+  black: ["#46464D", "#121214"],
+};
+const PATTERN = ["#2B4B7E", "#E9C870"] as const;
+
+/**
+ * The paint on a book's page edges (`cover`: the book's own color, `base`), for the block of
+ * pages between the boards.
+ */
+export function edgePaint(paint: EdgePaint, base: string): Paint {
+  if (paint === "pattern") {
+    const [ground, line] = PATTERN;
+    return {
+      backgroundColor: ground,
+      backgroundImage: `linear-gradient(90deg, ${ground} 0%, ${ground} 62%, ${line} 62%, ${line} 100%)`,
+      backgroundSize: "9px 100%",
+      backgroundRepeat: "repeat",
+    };
+  }
+  const [light, dark] =
+    paint === "cover" ? [mix(base, "#FFFFFF", 0.18), darken(base, 0.3)] : EDGE_COLORS[paint];
+  const shine = paint === "gold" ? `, ${mix(light, "#FFFFFF", 0.45)} 42%` : "";
+  return {
+    backgroundColor: dark,
+    backgroundImage: `linear-gradient(180deg, ${light} 0%${shine}, ${dark} 100%)`,
+  };
+}
+
+/** A small round sample of a paint, for choosing it. */
+export function edgeSwatch(paint: EdgePaint): string {
+  if (paint === "cover") {
+    return "linear-gradient(135deg, #D13A47 0%, #D13A47 33%, #E8762C 33%, #E8762C 66%, #2B4B7E 66%, #2B4B7E 100%)";
+  }
+  if (paint === "pattern") {
+    const [ground, line] = PATTERN;
+    return `linear-gradient(90deg, ${ground} 0%, ${ground} 30%, ${line} 30%, ${line} 45%, ${ground} 45%, ${ground} 70%, ${line} 70%, ${line} 85%, ${ground} 85%)`;
+  }
+  const [light, dark] = EDGE_COLORS[paint];
+  return `linear-gradient(180deg, ${light} 0%, ${dark} 100%)`;
+}
+
+/** The leaves seen edge on: fine lines along the edge, and its ends turning away. */
+export const EDGE_LEAVES: Paint = {
+  backgroundImage: [
+    "linear-gradient(180deg, rgba(0,0,0,0.17) 0%, rgba(0,0,0,0.17) 34%, rgba(255,255,255,0.05) 34%, rgba(255,255,255,0.05) 100%)",
+  ].join(", "),
+  backgroundSize: "100% 3px",
+  backgroundRepeat: "repeat",
+};
+export const EDGE_LIGHT: Paint = {
+  backgroundImage: [
+    "linear-gradient(90deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0) 7%, rgba(255,255,255,0.1) 50%, rgba(0,0,0,0) 93%, rgba(0,0,0,0.3) 100%)",
+    "linear-gradient(180deg, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 35%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.25) 100%)",
+  ].join(", "),
 };

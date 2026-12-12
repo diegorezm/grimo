@@ -17,7 +17,7 @@ import {
 } from "react";
 import { BookPeekLink } from "@/features/books";
 import { cn } from "@/utils/cn";
-import { BookCover, BookLying, BookSpine } from "./book";
+import { BookCover, BookEdge, BookLying, BookSpine } from "./book";
 import {
   ArchIvy,
   ArchVine,
@@ -340,6 +340,8 @@ function Piece<T extends ShelfBookItem>({
       <BookCover {...look} cover={item.book.coverUrl} />
     ) : piece.kind === "lying" ? (
       <BookLying {...look} />
+    ) : piece.kind === "edge" ? (
+      <BookEdge {...look} edge={piece.paint} />
     ) : (
       <BookSpine {...look} />
     );

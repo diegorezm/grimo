@@ -291,7 +291,7 @@ describe("how a shelf looks", () => {
     const arrangement = {
       width: 320,
       cells: 1,
-      poses: { [a]: "lying" as const, [stranger]: "cover" as const },
+      poses: { [a]: "edge" as const, [stranger]: "cover" as const },
       shelves: [
         [
           { x: 10, items: [a, "decor:cat"] },
@@ -299,12 +299,20 @@ describe("how a shelf looks", () => {
         ],
         [{ x: 30, items: [b, "decor:nothing"] }],
       ],
+      picked: { [a]: "edge" as const, [stranger]: "cover" as const },
+      edges: { [a]: "gold" as const, [stranger]: "red" as const },
+      sortedBy: "title" as const,
+      layout: "mixed" as const,
     };
     const kept = {
       width: 320,
       cells: 1,
-      poses: { [a]: "lying" },
+      poses: { [a]: "edge" },
       shelves: [[{ x: 10, items: [a, "decor:cat"] }], [{ x: 30, items: [b] }]],
+      picked: { [a]: "edge" },
+      edges: { [a]: "gold" },
+      sortedBy: "title",
+      layout: "mixed",
     };
     const arrange = { id, style: DEFAULT_SHELF_STYLE, arrangement };
     await expect(bia.as.mutation(api.bookshelves.arrange, arrange)).rejects.toThrow(/Estante/);
