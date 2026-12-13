@@ -26,7 +26,7 @@ import { type Material, paintOf } from "./look";
 export interface ShelfBookItem {
   entry: {
     id: string;
-    /** With these, a book being read shows its ribbon and one just read shines. */
+    /** With these, a book being read shows its ribbon. */
     status?: string;
     currentPage?: number;
     finishedAt?: number | null;
@@ -141,8 +141,6 @@ interface Props {
   hand: Hand | null;
   /** It is in the reader's hand: its place waits, outlined. */
   lifted: boolean;
-  /** The book finished last, if lately: a small star over it (only one per shelf). */
-  newest: boolean;
   onPress: (item: ShelfBookItem) => void;
   onLongPress: ((item: ShelfBookItem) => void) | null;
 }
@@ -175,7 +173,6 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
     const { item } = piece.book;
     const { entry, book } = item;
     const reading = entry.status === "reading";
-    const justRead = props.newest;
     const { onPress, onLongPress, selecting, picked } = props;
     label = reading ? `${book.title}, lendo` : book.title;
     body = (
@@ -191,16 +188,6 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
         >
           {look}
         </Touch>
-        {justRead && piece.kind !== "lying" && piece.kind !== "edge" && (
-          <Svg
-            width={14}
-            height={14}
-            viewBox="0 0 14 14"
-            style={[styles.sparkle, { left: width / 2 - 7 }]}
-          >
-            <Path d="M7 0l1.6 5.4L14 7l-5.4 1.6L7 14l-1.6-5.4L0 7l5.4-1.6z" fill={theme.gold} />
-          </Svg>
-        )}
         {reading && piece.kind !== "lying" && piece.kind !== "edge" && (
           <Ribbon
             left={piece.kind === "cover" ? width * 0.66 : width / 2 - 4.5}
@@ -394,7 +381,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.35)",
   },
   ribbon: { position: "absolute" },
-  sparkle: { position: "absolute", top: -22 },
   check: {
     position: "absolute",
     top: 4,

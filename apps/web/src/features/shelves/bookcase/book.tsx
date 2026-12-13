@@ -61,6 +61,47 @@ function Binding({ finish }: { finish: SpineFinish }) {
 }
 
 /** The top of a book, seen from a little above: the boards, and the pages between them. */
+/** How thick a book facing out looks: its pages at the side and on top, just a little. */
+const DEPTH = 5;
+
+/** The pages of a book facing out, seen past its cover: on top and at the opening side. */
+function CoverDepth() {
+  return (
+    <>
+      <span
+        className="absolute inset-x-0 overflow-hidden"
+        style={{
+          ...pagesSeen(true),
+          top: -DEPTH,
+          height: DEPTH,
+          transform: "skewX(-45deg)",
+          transformOrigin: "50% 100%",
+        }}
+      >
+        <span className="absolute inset-0" style={TOP_SHADE} />
+      </span>
+      <span
+        className="absolute inset-y-0 overflow-hidden"
+        style={{
+          ...pagesSeen(false),
+          right: -DEPTH,
+          width: DEPTH,
+          transform: "skewY(-45deg)",
+          transformOrigin: "0% 50%",
+        }}
+      >
+        <span
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "linear-gradient(90deg, rgba(40,25,15,0.12) 0%, rgba(40,25,15,0.38) 100%)",
+          }}
+        />
+      </span>
+    </>
+  );
+}
+
 function Top({ width, color, inset }: { width: number; color: string; inset: number }) {
   const cover = inset > 4;
   const side = `${cover ? inset : 3}px solid transparent`;
@@ -173,13 +214,10 @@ export function BookCover({
       className="relative block rounded-[3px]"
       style={{ width, height, boxShadow: COVER_SHADOW }}
     >
+      <CoverDepth />
       <span
         className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-[2px_4px_4px_2px]"
-        // The pages' side, peeking out past the cover.
-        style={{
-          backgroundColor: paint.base,
-          boxShadow: "1px 0 0 rgba(0,0,0,.35), 2px 0 0 #D9C9A8",
-        }}
+        style={{ backgroundColor: paint.base }}
       >
         {cover ? (
           <img

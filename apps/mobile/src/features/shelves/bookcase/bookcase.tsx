@@ -3,7 +3,6 @@ import {
   type DecorLevels,
   darken,
   defaultPose,
-  isJustRead,
   layoutBookcase,
   placeItem,
   removeItem,
@@ -110,7 +109,7 @@ interface Props<T extends ShelfBookItem> {
  * A reader's shelf as a piece of furniture: the model (classic, floating, arch, nichos,
  * library), painted in the chosen material, with the books and objects where `layoutBookcase`
  * (`@grimo/core`, the same on the web) puts them and the light over it all. The book being read
- * has its ribbon out, one just read shines. It fills the screen; the page around it scrolls.
+ * has its ribbon out. It fills the screen; the page around it scrolls.
  */
 export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   const { items, style, width, minHeight, top, bottom, name, empty, order, arrangement } = props;
@@ -131,18 +130,6 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   const pitch = rowHeight + look.rowExtra;
   /** The floor of the first shelf, from the top of the panel. */
   const floor = look.shelfTop + rowHeight;
-  // The book finished last, if it was lately: the one with a star.
-  const newest = useMemo(() => {
-    const now = Date.now();
-    let best: { id: string; at: number } | null = null;
-    for (const { entry } of items) {
-      const at = entry.finishedAt ?? 0;
-      if (entry.status === "read" && isJustRead(at, now) && (!best || at > best.at)) {
-        best = { id: entry.id, at };
-      }
-    }
-    return best?.id ?? null;
-  }, [items]);
   const levelOf = (piece: Piece) =>
     piece.kind === "decor" ? (decorLevels?.[piece.decor] ?? 0) : 0;
 
@@ -398,7 +385,6 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
               picked={selecting && (selected?.includes(piece.key) ?? false)}
               hand={hand}
               lifted={piece.key === held?.key}
-              newest={piece.key === newest}
               onPress={onPress}
               onLongPress={props.onLongPress ? onLongPress : null}
             />

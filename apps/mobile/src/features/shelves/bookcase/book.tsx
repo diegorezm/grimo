@@ -139,6 +139,23 @@ export function BookSpine({ title, width, height, paint, finish, lite = false }:
   );
 }
 
+/** How thick a book facing out looks: its pages at the side and on top, just a little. */
+const DEPTH = 5;
+
+/** The pages of a book facing out, seen past its cover: on top and at the opening side. */
+function CoverDepth() {
+  return (
+    <>
+      <View style={[styles.depthTop, pagesSeen(true)]}>
+        <View style={[StyleSheet.absoluteFill, TOP_SHADE]} />
+      </View>
+      <View style={[styles.depthSide, pagesSeen(false)]}>
+        <View style={[StyleSheet.absoluteFill, styles.depthShade]} />
+      </View>
+    </>
+  );
+}
+
 export function BookCover({
   title,
   width,
@@ -161,6 +178,7 @@ export function BookCover({
   );
   return (
     <View style={[lite ? styles.liteBook : styles.coverBook, { width, height }]}>
+      {!lite && <CoverDepth />}
       <View style={[styles.face, { backgroundColor: paint.base }]}>
         {cover ? (
           <Image
@@ -248,6 +266,30 @@ const styles = StyleSheet.create({
   liteBook: { borderRadius: 2 },
   // Standing face out, flat against the back: no top seen, a short shadow.
   coverBook: { boxShadow: COVER_SHADOW, borderRadius: 3 },
+  // Seen a little from above and from the right: the top goes back to the right, the side up.
+  depthTop: {
+    position: "absolute",
+    top: -DEPTH,
+    left: 0,
+    right: 0,
+    height: DEPTH,
+    overflow: "hidden",
+    transform: [{ skewX: "-45deg" }],
+    transformOrigin: "50% 100%",
+  },
+  depthSide: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: -DEPTH,
+    width: DEPTH,
+    overflow: "hidden",
+    transform: [{ skewY: "-45deg" }],
+    transformOrigin: "0% 50%",
+  },
+  depthShade: {
+    backgroundImage: "linear-gradient(90deg, rgba(40,25,15,0.12) 0%, rgba(40,25,15,0.38) 100%)",
+  },
   // A trapezoid: narrower at the far end.
   top: {
     position: "absolute",
