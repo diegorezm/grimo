@@ -1,6 +1,7 @@
 import {
   BOOK_SHADOW,
   COVER_LIGHT,
+  COVER_SHADOW,
   coverUrl,
   darken,
   EDGE_LEAVES,
@@ -169,10 +170,9 @@ export function BookCover({
   );
   return (
     <span
-      className="relative block rounded-[2px]"
-      style={{ width, height, boxShadow: BOOK_SHADOW }}
+      className="relative block rounded-[3px]"
+      style={{ width, height, boxShadow: COVER_SHADOW }}
     >
-      <Top width={width} color="#BFAE87" inset={7} />
       <span
         className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-[2px_4px_4px_2px]"
         // The pages' side, peeking out past the cover.

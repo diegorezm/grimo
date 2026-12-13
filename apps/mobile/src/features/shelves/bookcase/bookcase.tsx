@@ -3,6 +3,7 @@ import {
   type DecorLevels,
   darken,
   defaultPose,
+  isJustRead,
   layoutBookcase,
   placeItem,
   removeItem,
@@ -130,6 +131,18 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   const pitch = rowHeight + look.rowExtra;
   /** The floor of the first shelf, from the top of the panel. */
   const floor = look.shelfTop + rowHeight;
+  // The book finished last, if it was lately: the one with a star.
+  const newest = useMemo(() => {
+    const now = Date.now();
+    let best: { id: string; at: number } | null = null;
+    for (const { entry } of items) {
+      const at = entry.finishedAt ?? 0;
+      if (entry.status === "read" && isJustRead(at, now) && (!best || at > best.at)) {
+        best = { id: entry.id, at };
+      }
+    }
+    return best?.id ?? null;
+  }, [items]);
   const levelOf = (piece: Piece) =>
     piece.kind === "decor" ? (decorLevels?.[piece.decor] ?? 0) : 0;
 
@@ -385,6 +398,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
               picked={selecting && (selected?.includes(piece.key) ?? false)}
               hand={hand}
               lifted={piece.key === held?.key}
+              newest={piece.key === newest}
               onPress={onPress}
               onLongPress={props.onLongPress ? onLongPress : null}
             />

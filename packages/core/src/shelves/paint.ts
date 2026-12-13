@@ -106,13 +106,15 @@ export const LYING_LIGHT: Paint = {
 
 /** A cover: the fold by the spine, light from above and shade at the foot. */
 export const COVER_LIGHT: Paint = {
+  // Only the fold by the spine and a little sheen: the cover art shows as it is.
   backgroundImage: [
-    "linear-gradient(90deg, rgba(255,255,255,0.3) 0%, rgba(0,0,0,0.2) 1.4%, rgba(0,0,0,0.03) 3.4%, rgba(0,0,0,0.3) 5.6%, rgba(255,255,255,0.2) 6.8%, rgba(255,255,255,0) 11%)",
-    "radial-gradient(ellipse at 34% 0%, rgba(255,251,238,0.34) 0%, rgba(255,251,238,0) 60%)",
-    "linear-gradient(0deg, rgba(20,6,12,0.36) 0%, rgba(20,6,12,0) 26%)",
+    "linear-gradient(90deg, rgba(0,0,0,0.16) 0%, rgba(255,255,255,0.18) 2.4%, rgba(0,0,0,0.1) 4.6%, rgba(255,255,255,0) 8%)",
+    "linear-gradient(160deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 40%)",
   ].join(", "),
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.5), inset -1px 0 1px rgba(0,0,0,0.3)",
+  boxShadow: "inset 0 0 0 0.5px rgba(0,0,0,0.18)",
 };
+/** A cover standing face out: close to the back of the shelf, so a short soft shadow. */
+export const COVER_SHADOW = "3px 3px 8px rgba(35,15,45,0.24), 0 1px 2px rgba(25,10,30,0.3)";
 
 /** Page edges seen from above: lines along the spine, or across behind a cover. */
 export const pagesSeen = (across: boolean): Paint => ({

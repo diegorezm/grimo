@@ -540,7 +540,8 @@ export function ShelfBoard() {
         {arranging && arranging.past.length === 0 && !hold && (
           <Glass style={styles.note}>
             <Text variant="small">
-              Segure um livro ou enfeite e arraste. Toque num livro para virar.
+              Toque num livro para deitar, virar a capa ou pintar o corte. Segure e arraste para
+              mudar de lugar.
             </Text>
           </Glass>
         )}

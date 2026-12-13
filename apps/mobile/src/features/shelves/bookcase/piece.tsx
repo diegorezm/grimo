@@ -1,6 +1,5 @@
 import {
   type BookcasePiece,
-  isJustRead,
   readingProgress,
   type SpineColors,
   type SpineFinish,
@@ -142,6 +141,8 @@ interface Props {
   hand: Hand | null;
   /** It is in the reader's hand: its place waits, outlined. */
   lifted: boolean;
+  /** The book finished last, if lately: a small star over it (only one per shelf). */
+  newest: boolean;
   onPress: (item: ShelfBookItem) => void;
   onLongPress: ((item: ShelfBookItem) => void) | null;
 }
@@ -174,7 +175,7 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
     const { item } = piece.book;
     const { entry, book } = item;
     const reading = entry.status === "reading";
-    const justRead = entry.status === "read" && isJustRead(entry.finishedAt, Date.now());
+    const justRead = props.newest;
     const { onPress, onLongPress, selecting, picked } = props;
     label = reading ? `${book.title}, lendo` : book.title;
     body = (
@@ -188,14 +189,6 @@ export const ShelfPiece = memo(function ShelfPiece(props: Props) {
           // Held still, the hand lets go and it is a long press there.
           onLongPress={onLongPress && !hand ? () => onLongPress(item) : undefined}
         >
-          {justRead && (
-            <View
-              style={[
-                styles.shine,
-                { boxShadow: `0 0 0 1.5px ${theme.gold}, 0 0 14px 2px ${theme.gold}99` },
-              ]}
-            />
-          )}
           {look}
         </Touch>
         {justRead && piece.kind !== "lying" && piece.kind !== "edge" && (
@@ -400,7 +393,6 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     backgroundColor: "rgba(255,255,255,0.35)",
   },
-  shine: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: 2 },
   ribbon: { position: "absolute" },
   sparkle: { position: "absolute", top: -22 },
   check: {

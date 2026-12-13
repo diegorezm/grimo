@@ -1,6 +1,7 @@
 import {
   BOOK_SHADOW,
   COVER_LIGHT,
+  COVER_SHADOW,
   coverUrl,
   darken,
   EDGE_LEAVES,
@@ -159,8 +160,7 @@ export function BookCover({
     6,
   );
   return (
-    <View style={[lite ? styles.liteBook : styles.book, { width, height }]}>
-      {!lite && <Top width={width} color="#BFAE87" inset={7} />}
+    <View style={[lite ? styles.liteBook : styles.coverBook, { width, height }]}>
       <View style={[styles.face, { backgroundColor: paint.base }]}>
         {cover ? (
           <Image
@@ -246,6 +246,8 @@ export function BookEdge({
 const styles = StyleSheet.create({
   book: { boxShadow: BOOK_SHADOW, borderRadius: 2 },
   liteBook: { borderRadius: 2 },
+  // Standing face out, flat against the back: no top seen, a short shadow.
+  coverBook: { boxShadow: COVER_SHADOW, borderRadius: 3 },
   // A trapezoid: narrower at the far end.
   top: {
     position: "absolute",

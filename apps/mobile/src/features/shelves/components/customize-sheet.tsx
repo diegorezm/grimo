@@ -350,6 +350,26 @@ export function CustomizeSheet({
                     />
                   ))}
                 </View>
+                <Section label="Cada livro" />
+                <Banner
+                  wide
+                  title="Deitar, virar a capa ou pintar o corte"
+                  hint="Toque num livro na estante para escolher"
+                  onPress={onArrange}
+                >
+                  <Svg
+                    width={26}
+                    height={26}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke={theme.accent}
+                    strokeWidth={1.7}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Path d="M3 13h18v6H3zM5 7h15v6H5z" />
+                  </Svg>
+                </Banner>
                 <View style={styles.tip}>
                   <Svg
                     width={20}
@@ -364,8 +384,8 @@ export function CustomizeSheet({
                     <Path d={HAND_ICON} />
                   </Svg>
                   <Text variant="small" color="textMuted" style={styles.tipText}>
-                    Segure um livro na estante para mudar de lugar ou de jeito: em pé, de capa,
-                    deitado ou com o corte pintado.
+                    Fora daqui também: segure um livro na estante e solte para escolher o jeito
+                    dele, ou segure e arraste para mudar de lugar.
                   </Text>
                 </View>
               </>
