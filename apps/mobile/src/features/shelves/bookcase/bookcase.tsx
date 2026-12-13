@@ -174,6 +174,8 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   const latest = useRef(now);
   latest.current = now;
   const lifting = useRef<string | null>(null);
+  /** When the hand last let go: the finger coming up is not also a tap on the book. */
+  const letGoAt = useRef(0);
   const hand = useMemo<Hand | null>(() => {
     if (!arranging) return null;
     const tap = (id: string) => setChosen((was) => (was === id ? null : id));
@@ -201,6 +203,7 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
       letGo: (id, moved) => {
         if (lifting.current !== id) return;
         lifting.current = null;
+        letGoAt.current = Date.now();
         const { arranging, preview, layout, placed } = latest.current;
         if (arranging) {
           arranging.holding.value = false;
@@ -273,10 +276,11 @@ export function Bookcase<T extends ShelfBookItem>(props: Props<T>) {
   }));
 
   // Taps reach what the screen passed last, without drawing every book again.
-  const onPress = useCallback(
-    (item: ShelfBookItem) => latest.current.props.onPress?.(item as T),
-    [],
-  );
+  const onPress = useCallback((item: ShelfBookItem) => {
+    // Held and let go (to move it or for its choices): that release is not a tap.
+    if (lifting.current !== null || Date.now() - letGoAt.current < 600) return;
+    latest.current.props.onPress?.(item as T);
+  }, []);
   const onLongPress = useCallback(
     (item: ShelfBookItem) => latest.current.props.onLongPress?.(item as T),
     [],
