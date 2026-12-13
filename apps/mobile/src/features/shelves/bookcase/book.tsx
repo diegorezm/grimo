@@ -143,13 +143,13 @@ export function BookSpine({ title, width, height, paint, finish, lite = false }:
 const DEPTH = 5;
 
 /** The pages of a book facing out, seen past its cover: on top and at the opening side. */
-function CoverDepth() {
+function CoverDepth({ depth }: { depth: number }) {
   return (
     <>
-      <View style={[styles.depthTop, pagesSeen(true)]}>
+      <View style={[styles.depthTop, pagesSeen(true), { top: -depth, height: depth }]}>
         <View style={[StyleSheet.absoluteFill, TOP_SHADE]} />
       </View>
-      <View style={[styles.depthSide, pagesSeen(false)]}>
+      <View style={[styles.depthSide, pagesSeen(false), { right: -depth, width: depth }]}>
         <View style={[StyleSheet.absoluteFill, styles.depthShade]} />
       </View>
     </>
@@ -164,7 +164,12 @@ export function BookCover({
   finish,
   cover,
   lite = false,
-}: BookProps & { cover: string | null }) {
+  depth = DEPTH,
+}: BookProps & {
+  cover: string | null;
+  /** How much of its pages shows (bigger when the book is drawn bigger). */
+  depth?: number;
+}) {
   const lettering = spineLettering(title);
   const text = spineTitle(title);
   const longest = Math.max(...text.split(/\s+/).map((word) => word.length));
@@ -178,7 +183,7 @@ export function BookCover({
   );
   return (
     <View style={[lite ? styles.liteBook : styles.coverBook, { width, height }]}>
-      {!lite && <CoverDepth />}
+      {!lite && <CoverDepth depth={depth} />}
       <View style={[styles.face, { backgroundColor: paint.base }]}>
         {cover ? (
           <Image

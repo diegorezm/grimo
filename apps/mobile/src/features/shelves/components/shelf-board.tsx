@@ -745,7 +745,7 @@ export function ShelfBoard() {
         </View>
       </SelectSheet>
 
-      <BookPeek item={peek} onClose={() => setPeek(null)} />
+      <BookPeek item={peek} style={page.style} onClose={() => setPeek(null)} />
       <ShelfieSheet
         shelf={sharing ? page : null}
         decorLevels={decorLevels}

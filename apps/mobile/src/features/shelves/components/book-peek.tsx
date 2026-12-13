@@ -1,5 +1,5 @@
 import type { ShelfItem } from "@grimo/client";
-import { SHELF_LABELS } from "@grimo/core";
+import { SHELF_LABELS, type ShelfStyle } from "@grimo/core";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
@@ -19,16 +19,28 @@ import Animated, {
 } from "react-native-reanimated";
 import { Stars, Text } from "@/components/ui";
 import { radius, spacing } from "@/constants/theme";
-import { BookCover } from "@/features/books";
 import { useTheme } from "@/hooks/use-theme";
+import { BookCover } from "../bookcase/book";
+import { materialOf, paintOf } from "../bookcase/look";
 
-const COVER = 150;
+/** The book in the hand: the shelf's own drawing, bigger (its pages show in proportion). */
+const COVER = { width: 150, height: 225, depth: 8 };
 
 /**
- * Tapping a book takes it off the shelf: it turns from its spine to its cover and floats, with
- * where you are in it. "Abrir livro" goes to its page; tapping outside puts it back.
+ * Tapping a book takes it off the shelf: the same book as on the shelf turns to face you and
+ * floats a little tilted, as if in the hand, with where you are in it. "Abrir livro" goes to
+ * its page; "Voltar" or tapping outside puts it back.
  */
-export function BookPeek({ item, onClose }: { item: ShelfItem | null; onClose: () => void }) {
+export function BookPeek({
+  item,
+  style,
+  onClose,
+}: {
+  item: ShelfItem | null;
+  /** The shelf it came from, for its colors when it has no cover picture. */
+  style: ShelfStyle;
+  onClose: () => void;
+}) {
   const theme = useTheme();
   const reduce = useReducedMotion();
   const turn = useSharedValue(0);
@@ -59,7 +71,8 @@ export function BookPeek({ item, onClose }: { item: ShelfItem | null; onClose: (
     transform: [
       { perspective: 900 },
       { translateY: (1 - turn.value) * 60 - float.value * 8 },
-      { rotateY: `${90 - turn.value * 112}deg` },
+      { rotateY: `${90 - turn.value * 90}deg` },
+      { rotate: `${-3 * turn.value}deg` },
       { scale: 0.8 + turn.value * 0.2 },
     ],
   }));
@@ -71,12 +84,18 @@ export function BookPeek({ item, onClose }: { item: ShelfItem | null; onClose: (
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable
-        accessibilityLabel="Guardar o livro"
+        accessibilityLabel="Voltar para a estante"
         onPress={onClose}
         style={[styles.backdrop, { backgroundColor: theme.shadow }]}
       >
         <Animated.View style={[styles.book, book]}>
-          <BookCover src={info.coverUrl} title={info.title} width={COVER} />
+          <BookCover
+            {...COVER}
+            title={info.title}
+            cover={info.coverUrl}
+            finish={style.finish}
+            paint={paintOf(materialOf(style), 0, style.finish, item.spine)}
+          />
         </Animated.View>
         <Animated.View entering={FadeInDown.delay(200).duration(380)}>
           <Pressable
@@ -111,7 +130,7 @@ export function BookPeek({ item, onClose }: { item: ShelfItem | null; onClose: (
                   { borderWidth: 1.5, borderColor: theme.border, opacity: pressed ? 0.7 : 1 },
                 ]}
               >
-                <Text variant="label">Guardar</Text>
+                <Text variant="label">Voltar</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -141,7 +160,11 @@ export function BookPeek({ item, onClose }: { item: ShelfItem | null; onClose: (
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing[6] },
-  book: { boxShadow: "0 24px 40px rgba(0,0,0,0.35)" },
+  // Lifted off the shelf: a longer, softer shadow than the one it has there.
+  book: {
+    borderRadius: 3,
+    boxShadow: "14px 22px 26px rgba(40,15,40,0.3), 3px 4px 8px rgba(35,15,45,0.25)",
+  },
   card: {
     width: 330,
     padding: spacing[5],
