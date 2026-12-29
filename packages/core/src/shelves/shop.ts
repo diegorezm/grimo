@@ -49,7 +49,7 @@ export const SHOP_PRICES: Record<ShopItemId, number> = {
   bonfire: 150,
   pumpkin: 120,
 };
-export const SHOP_ITEMS = Object.keys(SHOP_PRICES) as ShopItemId[];
+export const SHOP_ITEM_IDS = Object.keys(SHOP_PRICES) as ShopItemId[];
 
 export const isShopItem = (id: string): id is ShopItemId => id in SHOP_PRICES;
 /** Whether it hangs along the shelves instead of standing on one. */
@@ -157,7 +157,7 @@ export const isOnSale = (id: ShopItemId, today: string) =>
 export const ownedDecor = (owned: readonly string[]): ShelfDecor[] =>
   [
     ...FREE_DECOR,
-    ...SHOP_ITEMS.filter((id) => owned.includes(id)).filter((id) => !isShopString(id)),
+    ...SHOP_ITEM_IDS.filter((id) => owned.includes(id)).filter((id) => !isShopString(id)),
   ] as ShelfDecor[];
 
 /** What a reader can hang along the shelves. */

@@ -5,7 +5,7 @@ import {
   isOnSale,
   ownedDecor,
   ownedStrings,
-  SHOP_ITEMS,
+  SHOP_ITEM_IDS,
   SHOP_SEASONS,
   SHOP_SECTIONS,
   SHOP_STRINGS,
@@ -20,8 +20,8 @@ const names = (day: string) => seasonsOn(day).map(({ id }) => id);
 describe("the shop", () => {
   it("has everything in exactly one place", () => {
     const placed = [...SHOP_SEASONS, ...SHOP_SECTIONS].flatMap(({ items }) => items);
-    expect([...placed].sort()).toEqual([...SHOP_ITEMS].sort());
-    expect([...SHOP_ITEMS].sort()).toEqual([...SHOP_DECOR, ...SHOP_STRINGS].sort());
+    expect([...placed].sort()).toEqual([...SHOP_ITEM_IDS].sort());
+    expect([...SHOP_ITEM_IDS].sort()).toEqual([...SHOP_DECOR, ...SHOP_STRINGS].sort());
   });
 
   it("knows when Easter is", () => {
