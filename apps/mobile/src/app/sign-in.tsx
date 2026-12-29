@@ -1,10 +1,3 @@
-import { Screen } from "@/components/ui";
-import { SignInForm } from "@/features/auth";
+import { SignInScreen } from "@/features/auth";
 
-export default function SignInScreen() {
-  return (
-    <Screen centered>
-      <SignInForm />
-    </Screen>
-  );
-}
+export default SignInScreen;

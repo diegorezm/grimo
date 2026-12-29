@@ -1,9 +1,14 @@
 import {
   ACTIVITY_KINDS,
+  ARCH_TRIMS,
+  BOOK_POSES,
   BOOK_REVIEW_STATUSES,
+  EDGE_PAINTS,
   FEELINGS,
   LEGAL_DOCUMENTS,
   NOTIFICATION_KINDS,
+  ORGANIZE_SORTS,
+  PER_SHELF,
   POST_KINDS,
   REPORT_REASONS,
   REPORT_STATUSES,
@@ -15,6 +20,7 @@ import {
   SHELF_MODELS,
   SHELF_SORTS,
   SHELF_STATUSES,
+  SHELF_STRINGS,
   SPINE_FINISHES,
 } from "@grimo/core";
 import { defineSchema, defineTable } from "convex/server";
@@ -43,7 +49,30 @@ export const shelfStyle = v.object({
   sort: literals(SHELF_SORTS),
   decor: v.array(literals(SHELF_DECOR)),
   light: literals(SHELF_LIGHTS),
+  // Newer layers, absent on styles saved before them.
+  perShelf: v.optional(literals(PER_SHELF)),
+  trim: v.optional(literals(ARCH_TRIMS)),
+  ladder: v.optional(v.boolean()),
+  string: v.optional(literals(SHELF_STRINGS)),
 });
+
+/** Where a reader put each book and object of a shelf (`@grimo/core` `ShelfArrangement`). */
+export const shelfArrangement = v.object({
+  width: v.number(),
+  cells: v.number(),
+  poses: v.record(v.string(), v.union(v.literal("cover"), v.literal("lying"), v.literal("edge"))),
+  shelves: v.array(
+    v.array(v.object({ x: v.number(), items: v.array(v.string()), lean: v.optional(v.boolean()) })),
+  ),
+  // Newer, absent on arrangements saved before them.
+  picked: v.optional(v.record(v.string(), literals(BOOK_POSES))),
+  edges: v.optional(v.record(v.string(), literals(EDGE_PAINTS))),
+  sortedBy: v.optional(literals(ORGANIZE_SORTS)),
+  layout: v.optional(literals(SHELF_LAYOUTS)),
+});
+
+/** A spine in its cover's colors (`@grimo/core` `SpineColors`). */
+export const spineColors = v.object({ base: v.string(), band: v.string(), ink: v.string() });
 
 export const moderationLogAction = v.union(
   v.literal("dismiss"),
@@ -141,6 +170,10 @@ export default defineSchema({
     ),
     /** How "Todos os meus livros" looks (absent: the default style). */
     shelfStyle: v.optional(shelfStyle),
+    /** The reader's own order of "Todos os meus livros" ("Do meu jeito"). */
+    shelfOrder: v.optional(v.array(v.id("shelfEntries"))),
+    /** Leaves to spend in the shop (absent: what everyone starts with). */
+    leaves: v.optional(v.number()),
     /**
      * Private profile: only approved followers see the reader's shelf, stats, activity, posts
      * and lists (`canSeeReader`); following them is a request (`followRequests`).
@@ -226,8 +259,13 @@ export default defineSchema({
      */
     createdBy: v.optional(v.id("users")),
     reviewStatus: v.optional(bookReviewStatus),
+    /** The spine's colors, read from the cover (`books.paintSpines`); absent: not read yet. */
+    spine: v.optional(spineColors),
+    /** When the cover was looked at for `spine` (also set when it gave nothing). */
+    spineAt: v.optional(v.number()),
   })
     .index("by_openLibraryId", ["openLibraryId"])
+    .index("by_spineAt", ["spineAt"])
     .index("by_createdBy", ["createdBy"])
     .index("by_reviewStatus", ["reviewStatus"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["reviewStatus"] }),
@@ -271,7 +309,42 @@ export default defineSchema({
     isPublic: v.optional(v.boolean()),
     /** How the bookcase looks (absent: the default style). */
     style: v.optional(shelfStyle),
+    /** The reader's own order of the shelf's books ("Do meu jeito"). */
+    order: v.optional(v.array(v.id("shelfEntries"))),
   }).index("by_user", ["userId"]),
+
+  /**
+   * Where the reader put the books and objects of a shelf by hand ("Do meu jeito"); no `shelfId`:
+   * "Todos os meus livros". Apart from the shelf: it can be large, and few screens show it.
+   */
+  shelfArrangements: defineTable({
+    userId: v.id("users"),
+    shelfId: v.optional(v.id("shelfTags")),
+    arrangement: shelfArrangement,
+  }).index("by_user_shelf", ["userId", "shelfId"]),
+
+  /**
+   * Leaves earned by reading ("folhas"): once per `key` (the day read, the book finished or
+   * reviewed). The total left is in `users.leaves`. See `model/leaves.ts`.
+   */
+  leafEarnings: defineTable({
+    userId: v.id("users"),
+    kind: v.union(v.literal("day"), v.literal("review"), v.literal("book")),
+    key: v.string(),
+    amount: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_user_kind_key", ["userId", "kind", "key"])
+    .index("by_user_created", ["userId", "createdAt"]),
+
+  /** What a reader took from the shop, for good (`@grimo/core` shelves/shop). */
+  shopItems: defineTable({
+    userId: v.id("users"),
+    item: v.string(),
+    /** Leaves it cost. */
+    price: v.number(),
+    createdAt: v.number(),
+  }).index("by_user_item", ["userId", "item"]),
 
   /**
    * Removed: named filters, replaced by the shelves the reader makes. Kept only until

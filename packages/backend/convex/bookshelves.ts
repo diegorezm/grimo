@@ -1,31 +1,45 @@
 import {
   copyName,
+  decorLevelsOf,
+  decorOfItem,
+  decorOnShelves,
+  decorProgress,
   groupByYearRead,
   MAX_BULK_BOOKS,
   MAX_SHELVES,
   MAX_SHELVES_PER_BOOK,
+  ownedDecor,
   PUBLIC_SHELF_STATUSES,
+  pruneArrangement,
+  type ShelfArrangement,
+  type ShelfDecor,
   type ShelfStatus,
-  type ShelfStyle,
+  shelfArrangementSchema,
   shelfNameSchema,
   shelfStyleOf,
   shelfStyleSchema,
+  withOwned,
   yearOf,
 } from "@grimo/core";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
+import { decorFactsOf } from "./model/decor";
 import { appError, notFound, parse } from "./model/errors";
+import { ownedBy } from "./model/leaves";
 import { getViewer, readerByUsername, requireViewer, timeZoneOf } from "./model/readers";
 import { canSeeReader, hasBlocked } from "./model/safety";
 import { withBooks } from "./model/shelves";
-import { shelfStyle } from "./schema";
+import { shelfArrangement, shelfStyle } from "./schema";
 
 /**
  * The shelves a reader makes ("Física", "Kindle", "Emprestei"). A book is on a shelf when its
  * shelf entry's `tagIds` hold the shelf, so a book can be on many. Status and genre are filters
  * inside a shelf, not shelves (`@grimo/core` shelves/filters).
  */
+
+/** Books a reader can put in their own order on one shelf ("Do meu jeito"). */
+const MAX_SHELF_ORDER = 2000;
 
 /** Covers per shelf on a profile. */
 const SHELF_COVERS = 60;
@@ -52,6 +66,36 @@ async function ownShelf(ctx: MutationCtx, viewer: Doc<"users">, raw: string) {
   return shelf;
 }
 
+/** Where the reader put the things on a shelf (`null`: "Todos os meus livros"). */
+const arrangementRow = (ctx: Ctx, userId: Id<"users">, shelfId: Id<"shelfTags"> | null) =>
+  ctx.db
+    .query("shelfArrangements")
+    .withIndex("by_user_shelf", (q) => q.eq("userId", userId).eq("shelfId", shelfId ?? undefined))
+    .unique();
+
+async function saveArrangement(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  shelfId: Id<"shelfTags"> | null,
+  arrangement: ShelfArrangement,
+) {
+  const row = await arrangementRow(ctx, userId, shelfId);
+  if (row) await ctx.db.patch(row._id, { arrangement });
+  else {
+    await ctx.db.insert("shelfArrangements", {
+      userId,
+      arrangement,
+      ...(shelfId ? { shelfId } : {}),
+    });
+  }
+}
+
+/** Whether something of an arrangement is the reader's: one of their books or objects. */
+function isOwn(id: string, books: ReadonlySet<string>, decor: readonly ShelfDecor[]) {
+  const object = decorOfItem(id);
+  return object ? decor.includes(object) : books.has(id);
+}
+
 /** A name free among the reader's shelves (case-insensitive). */
 async function assertFreeName(
   ctx: MutationCtx,
@@ -70,7 +114,7 @@ async function newShelf(
   viewer: Doc<"users">,
   rawName: string,
   isPublic: boolean,
-  style?: ShelfStyle,
+  style?: unknown,
 ) {
   const name = parse(shelfNameSchema, rawName);
   if ((await shelvesOf(ctx, viewer._id)).length >= MAX_SHELVES) {
@@ -82,7 +126,9 @@ async function newShelf(
     name,
     isPublic,
     createdAt: Date.now(),
-    ...(style ? { style: parse(shelfStyleSchema, style) } : {}),
+    ...(style
+      ? { style: withOwned(parse(shelfStyleSchema, style), await ownedBy(ctx, viewer._id)) }
+      : {}),
   });
 }
 
@@ -128,24 +174,48 @@ export const mine = query({
   args: {},
   handler: async (ctx) => {
     const viewer = await requireViewer(ctx);
-    const [shelves, entries] = await Promise.all([
+    const [shelves, entries, arrangements] = await Promise.all([
       shelvesOf(ctx, viewer._id),
       entriesOf(ctx, viewer._id),
+      ctx.db
+        .query("shelfArrangements")
+        .withIndex("by_user_shelf", (q) => q.eq("userId", viewer._id))
+        .collect(),
     ]);
+    const arrangementOf = (shelfId?: Id<"shelfTags">): ShelfArrangement | null =>
+      arrangements.find((row) => row.shelfId === shelfId)?.arrangement ?? null;
     const counts = new Map<string, number>();
     for (const entry of entries) {
       for (const id of entry.tagIds ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     return {
-      all: { style: shelfStyleOf(viewer.shelfStyle) },
+      all: {
+        style: shelfStyleOf(viewer.shelfStyle),
+        order: (viewer.shelfOrder ?? []) as string[],
+        arrangement: arrangementOf(),
+      },
       items: shelves.map((shelf) => ({
         id: shelf._id as string,
         name: shelf.name,
         isPublic: shelf.isPublic ?? false,
         count: counts.get(shelf._id) ?? 0,
         style: shelfStyleOf(shelf.style),
+        order: (shelf.order ?? []) as string[],
+        arrangement: arrangementOf(shelf._id),
       })),
     };
+  },
+});
+
+/**
+ * What the objects on your shelves earn with your reading (the candle lights with the year's
+ * goal, the plant grows every ten books…) and how far each is.
+ */
+export const decor = query({
+  args: {},
+  handler: async (ctx) => {
+    const viewer = await requireViewer(ctx);
+    return { progress: decorProgress(await decorFactsOf(ctx, viewer)) };
   },
 });
 
@@ -156,12 +226,26 @@ export const create = mutation({
     isPublic: v.boolean(),
     entryIds: v.optional(v.array(v.string())),
     style: v.optional(shelfStyle),
+    /** A deleted shelf brought back ("Desfazer") is as it was arranged. */
+    arrangement: v.optional(shelfArrangement),
   },
-  handler: async (ctx, { name, isPublic, entryIds = [], style }) => {
+  handler: async (ctx, { name, isPublic, entryIds = [], style, arrangement }) => {
     const viewer = await requireViewer(ctx);
     const entries = await ownEntries(ctx, viewer, entryIds);
     const id = await newShelf(ctx, viewer, name, isPublic, style);
     await setOnShelf(ctx, entries, id, true);
+    if (arrangement) {
+      const own = new Set(entryIds);
+      const decor = ownedDecor(await ownedBy(ctx, viewer._id));
+      await saveArrangement(
+        ctx,
+        viewer._id,
+        id,
+        pruneArrangement(parse(shelfArrangementSchema, arrangement), (item) =>
+          isOwn(item, own, decor),
+        ),
+      );
+    }
     return { id: id as string };
   },
 });
@@ -193,13 +277,68 @@ export const setStyle = mutation({
   args: { id: v.optional(v.string()), style: shelfStyle },
   handler: async (ctx, args) => {
     const viewer = await requireViewer(ctx);
-    const style = parse(shelfStyleSchema, args.style);
+    const shelf = args.id === undefined ? null : await ownShelf(ctx, viewer, args.id);
+    // An older app doesn't know the newer layers: they stay as they are.
+    const was = shelfStyleOf(shelf ? shelf.style : viewer.shelfStyle);
+    const style = withOwned(
+      parse(shelfStyleSchema, { ...was, ...args.style }),
+      await ownedBy(ctx, viewer._id),
+    );
+    if (shelf) await ctx.db.patch(shelf._id, { style });
+    else await ctx.db.patch(viewer._id, { shelfStyle: style });
+    return null;
+  },
+});
+
+/**
+ * "Arrumar com a mão": where the reader put each book and object of a shelf (no `id`: "Todos os
+ * meus livros"), and the shelf shown that way from now on. What isn't the reader's is left out.
+ */
+export const arrange = mutation({
+  args: { id: v.optional(v.string()), style: shelfStyle, arrangement: shelfArrangement },
+  handler: async (ctx, args) => {
+    const viewer = await requireViewer(ctx);
+    const shelf = args.id === undefined ? null : await ownShelf(ctx, viewer, args.id);
+    const mine = new Set<string>((await entriesOf(ctx, viewer._id)).map((entry) => entry._id));
+    const owned = await ownedBy(ctx, viewer._id);
+    const decor = ownedDecor(owned);
+    const arrangement = pruneArrangement(parse(shelfArrangementSchema, args.arrangement), (id) =>
+      isOwn(id, mine, decor),
+    );
+    const style = withOwned(
+      parse(shelfStyleSchema, {
+        ...args.style,
+        sort: "manual",
+        decor: decorOnShelves(arrangement),
+      }),
+      owned,
+    );
+    await saveArrangement(ctx, viewer._id, shelf?._id ?? null, arrangement);
+    if (shelf) await ctx.db.patch(shelf._id, { style });
+    else await ctx.db.patch(viewer._id, { shelfStyle: style });
+    return null;
+  },
+});
+
+/**
+ * The reader's own order of a shelf's books ("Do meu jeito"), as entry ids; no `id`: "Todos os
+ * meus livros". Ids that aren't the reader's books are left out.
+ */
+export const setOrder = mutation({
+  args: { id: v.optional(v.string()), entryIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const viewer = await requireViewer(ctx);
+    if (args.entryIds.length > MAX_SHELF_ORDER) {
+      throw appError("INVALID", `Arrume até ${MAX_SHELF_ORDER} livros numa estante`);
+    }
+    const mine = new Set<string>((await entriesOf(ctx, viewer._id)).map((entry) => entry._id));
+    const order = [...new Set(args.entryIds)].filter((id) => mine.has(id)) as Id<"shelfEntries">[];
     if (args.id === undefined) {
-      await ctx.db.patch(viewer._id, { shelfStyle: style });
+      await ctx.db.patch(viewer._id, { shelfOrder: order });
       return null;
     }
     const shelf = await ownShelf(ctx, viewer, args.id);
-    await ctx.db.patch(shelf._id, { style });
+    await ctx.db.patch(shelf._id, { order });
     return null;
   },
 });
@@ -214,11 +353,14 @@ export const remove = mutation({
       entry.tagIds?.includes(shelf._id),
     );
     await setOnShelf(ctx, on, shelf._id, false);
+    const arranged = await arrangementRow(ctx, viewer._id, shelf._id);
+    if (arranged) await ctx.db.delete(arranged._id);
     await ctx.db.delete(shelf._id);
     return {
       entryIds: on.map((entry) => entry._id as string),
       name: shelf.name,
       style: shelfStyleOf(shelf.style),
+      arrangement: arranged?.arrangement ?? null,
     };
   },
 });
@@ -239,6 +381,9 @@ export const duplicate = mutation({
       false,
       shelfStyleOf(shelf.style),
     );
+    if (shelf.order) await ctx.db.patch(id, { order: shelf.order });
+    const arranged = await arrangementRow(ctx, viewer._id, shelf._id);
+    if (arranged) await saveArrangement(ctx, viewer._id, id, arranged.arrangement);
     await setOnShelf(ctx, on, id, true);
     return { id: id as string };
   },
@@ -306,6 +451,7 @@ export const profile = query({
           isPublic: shelf.isPublic ?? false,
           count: on.length,
           style: shelfStyleOf(shelf.style),
+          order: (shelf.order ?? []) as string[],
           covers: on.slice(0, SHELF_COVERS).map(({ entry, book }) => ({
             entryId: entry.id,
             openLibraryId: book.openLibraryId,
@@ -339,6 +485,8 @@ export const profileShelf = query({
     let name: string;
     let isPublic = true;
     let style = shelfStyleOf(reader.shelfStyle);
+    let order: string[] = [];
+    let arrangement: ShelfArrangement | null = null;
     let picked: Doc<"shelfEntries">[];
     if (shelf === "reading" || shelf === "read") {
       name = shelf === "reading" ? "Lendo" : "Lidos";
@@ -352,6 +500,8 @@ export const profileShelf = query({
       name = made.name;
       isPublic = made.isPublic ?? false;
       style = shelfStyleOf(made.style);
+      order = made.order ?? [];
+      arrangement = (await arrangementRow(ctx, reader._id, made._id))?.arrangement ?? null;
       picked = entries.filter(
         (entry) =>
           entry.tagIds?.includes(made._id) &&
@@ -362,20 +512,36 @@ export const profileShelf = query({
       picked.sort((a, b) => (b.finishedAt ?? -1) - (a.finishedAt ?? -1));
     }
     const rows = await withBooks(ctx, picked.slice(0, FULL_SHELF), viewer?._id ?? null);
-    const items = rows.map(({ entry, book }) => ({
-      entry: { id: entry.id, finishedAt: entry.finishedAt },
+    const items = rows.map(({ entry, book, spine }) => ({
+      entry: {
+        id: entry.id,
+        status: entry.status,
+        currentPage: entry.currentPage,
+        finishedAt: entry.finishedAt,
+      },
       book: {
         title: book.title,
         coverUrl: book.coverUrl,
         openLibraryId: book.openLibraryId,
         pageCount: book.pageCount,
       },
+      spine,
     }));
     const timeZone = timeZoneOf(reader);
     return {
       name,
       isPublic,
       style,
+      order,
+      /** Where the reader put things, of what is seen here. */
+      arrangement:
+        arrangement &&
+        pruneArrangement(
+          arrangement,
+          (id) => decorOfItem(id) !== null || items.some((item) => item.entry.id === id),
+        ),
+      /** What the reader's objects have earned (the lit candle, the grown plant…). */
+      decorLevels: decorLevelsOf(await decorFactsOf(ctx, reader, entries)),
       count: picked.length,
       owner: { username: reader.username, name: reader.name },
       runs:

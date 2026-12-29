@@ -11,6 +11,7 @@ import {
 } from "./_generated/server";
 import { recordBookCounters } from "./model/bookStats";
 import { leaveGroup } from "./model/groups";
+import { leavesOf } from "./model/leaves";
 import { deleteList } from "./model/lists";
 import { deletePost } from "./model/moderation";
 import { requireViewer } from "./model/readers";
@@ -39,7 +40,12 @@ function exportHelpers(ctx: QueryCtx) {
     (await Promise.all((ids ?? []).map((id) => ctx.db.get(id)))).flatMap((shelf) =>
       shelf ? [shelf.name] : [],
     );
-  return { ctx, bookTitle, username, groupBook, shelfNames };
+  /** A thing on an arranged shelf: a book's title, or an object's name. */
+  const shelfItem = async (item: string) => {
+    const id = ctx.db.normalizeId("shelfEntries", item);
+    return id ? bookTitle((await ctx.db.get(id))?.bookId ?? null) : item;
+  };
+  return { ctx, bookTitle, username, groupBook, shelfNames, shelfItem };
 }
 type Helpers = ReturnType<typeof exportHelpers>;
 
@@ -94,7 +100,36 @@ const sections = {
       name: shelf.name,
       isPublic: shelf.isPublic ?? false,
       style: shelf.style ?? null,
+      /** How many books you put in your own order ("Do meu jeito"). */
+      arrangedBooks: shelf.order?.length ?? 0,
     }),
+  ),
+  /** Shelves arranged by hand: the books and objects on each board, left to right. */
+  shelfArrangements: section(
+    "shelfArrangements",
+    (ctx, userId) =>
+      ctx.db.query("shelfArrangements").withIndex("by_user_shelf", (q) => q.eq("userId", userId)),
+    async (row, h) => ({
+      shelf: row.shelfId ? ((await h.shelfNames([row.shelfId]))[0] ?? null) : null,
+      boards: await Promise.all(
+        row.arrangement.shelves.map((board) =>
+          Promise.all(board.flatMap((block) => block.items).map((id) => h.shelfItem(id))),
+        ),
+      ),
+    }),
+  ),
+  /** Leaves earned by reading ("folhas"), and what they were spent on in the shop. */
+  leafEarnings: section(
+    "leafEarnings",
+    (ctx, userId) =>
+      ctx.db.query("leafEarnings").withIndex("by_user_created", (q) => q.eq("userId", userId)),
+    (row) => ({ kind: row.kind, amount: row.amount, earnedAt: date(row.createdAt) }),
+  ),
+  shopItems: section(
+    "shopItems",
+    (ctx, userId) =>
+      ctx.db.query("shopItems").withIndex("by_user_item", (q) => q.eq("userId", userId)),
+    (row) => ({ item: row.item, price: row.price, takenAt: date(row.createdAt) }),
   ),
   pastReadings: section(
     "pastReadings",
@@ -359,6 +394,10 @@ export const exportProfile = internalQuery({
         profileShows: viewer.profileShows ?? null,
         /** How "Todos os meus livros" looks. */
         allBooksShelfStyle: viewer.shelfStyle ?? null,
+        /** How many books you put in your own order in "Todos os meus livros". */
+        allBooksArranged: viewer.shelfOrder?.length ?? 0,
+        /** Leaves ("folhas") left to spend in the shop. */
+        leaves: leavesOf(viewer),
       },
       role: viewer.role ?? null,
     };
@@ -656,6 +695,21 @@ const steps: Step[] = [
     deleteAll(
       ctx,
       ctx.db.query("savedShelves").withIndex("by_user", (q) => q.eq("userId", userId)),
+    ),
+  async (ctx, userId) =>
+    deleteAll(
+      ctx,
+      ctx.db.query("shelfArrangements").withIndex("by_user_shelf", (q) => q.eq("userId", userId)),
+    ),
+  async (ctx, userId) =>
+    deleteAll(
+      ctx,
+      ctx.db.query("leafEarnings").withIndex("by_user_created", (q) => q.eq("userId", userId)),
+    ),
+  async (ctx, userId) =>
+    deleteAll(
+      ctx,
+      ctx.db.query("shopItems").withIndex("by_user_item", (q) => q.eq("userId", userId)),
     ),
   async (ctx, userId) =>
     deleteAll(

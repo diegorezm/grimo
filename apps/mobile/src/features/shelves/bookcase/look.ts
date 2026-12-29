@@ -1,6 +1,12 @@
-import { bookcaseGeometry, type ShelfStyle, type SpineFinish } from "@grimo/core";
+import {
+  bookcaseGeometry,
+  type ShelfStyle,
+  type SpineColors,
+  type SpineFinish,
+  spinePaint,
+} from "@grimo/core";
 import type { ViewStyle } from "react-native";
-import { shelfBrass, shelfMaterials } from "@/constants/theme";
+import { shelfBrass, shelfLeather, shelfMaterials } from "@/constants/theme";
 
 /**
  * The bookcase's paint: what each furniture model, material and light look like as styles.
@@ -12,50 +18,23 @@ export type Material = (typeof shelfMaterials)[keyof typeof shelfMaterials];
 
 export const materialOf = (style: ShelfStyle): Material => shelfMaterials[style.material];
 
-function channels(hex: string) {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
-}
-
-/** Perceived lightness, 0..1. */
-export function lightness(hex: string) {
-  const [r, g, b] = channels(hex);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-}
-
-/** The color darkened by `amount` (0..1). */
-export function darken(hex: string, amount: number) {
-  const [r, g, b] = channels(hex).map((c) => Math.round(c * (1 - amount)));
-  return `rgb(${r},${g},${b})`;
-}
-
-/** A spine's color: one of the material's tones (darker for leather). */
-export function spineColor(material: Material, tone: number, finish: SpineFinish) {
-  const color = material.tones[tone % material.tones.length]!;
-  return finish === "leather" ? darken(color, 0.38) : color;
-}
-
-/** Text on a spine of this color. */
-export function spineInk(material: Material, tone: number, finish: SpineFinish) {
-  if (finish === "leather") return shelfBrass.light;
-  return lightness(material.tones[tone % material.tones.length]!) > 0.62
-    ? shelfBrass.ink
-    : shelfBrass.paper;
-}
-
-/** Light on a round spine: bright on the left edge, shadow on the right. */
-export const SPINE_GLOSS: ViewStyle = {
-  backgroundImage:
-    "linear-gradient(90deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 30%, rgba(0,0,0,0) 66%, rgba(0,0,0,0.24) 100%)",
-};
-
-/** Linen weave: a tiny diagonal tile, repeated. */
-export const LINEN: ViewStyle = {
-  backgroundImage:
-    "linear-gradient(45deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.12) 50%, rgba(0,0,0,0) 50%)",
-  backgroundSize: "4px 4px",
-  backgroundRepeat: "repeat",
-};
+/** A book's paint on this furniture. */
+export const paintOf = (
+  material: Material,
+  tone: number,
+  finish: SpineFinish,
+  colors?: SpineColors | null,
+) =>
+  spinePaint(
+    {
+      tones: material.tones,
+      leather: shelfLeather,
+      ink: { gilt: shelfBrass.light, dark: shelfBrass.ink, light: shelfBrass.paper },
+    },
+    tone,
+    finish,
+    colors,
+  );
 
 /** Wood grain: thin vertical stripes. */
 export const grainOf = (material: Material): ViewStyle =>
@@ -109,12 +88,25 @@ export interface ModelLook {
   light: ViewStyle | null;
   /** Lit from above (luminária): a glow under each plank. */
   rowLight: ViewStyle | null;
+  /** The furniture's sides seen a little from the front (depth); null: no sides. */
+  sides: { width: number; left: ViewStyle; right: ViewStyle } | null;
+  /** The furniture starts this far down (the arch, under the header)… */
+  frameTop: number;
+  /** …the panel with the shelves this far down in it… */
+  panelTop: number;
+  /** …and the first shelf this far down in the panel. */
+  shelfTop: number;
+  /** What a row takes besides the room for its books. */
+  rowExtra: number;
 }
+
+/** Books stand a little into the plank's top, not on its back edge. */
+export const SINK = 3;
 
 /** Everything that changes with the model and the light. `top` is the room for the header. */
 export function modelLook(style: ShelfStyle, width: number, top: number): ModelLook {
   const m = materialOf(style);
-  const g = bookcaseGeometry(style.model, width);
+  const g = bookcaseGeometry(style, width);
   const panel: ViewStyle = { backgroundColor: m.back, boxShadow: DEPTH, ...backPattern(style) };
   const look: ModelLook = {
     frame: { backgroundColor: m.side, ...grainOf(m) },
@@ -125,19 +117,41 @@ export function modelLook(style: ShelfStyle, width: number, top: number): ModelL
     inner: { marginHorizontal: g.side, ...panel },
     cell: {},
     row: { paddingHorizontal: g.pad, boxShadow: "inset 0 -20px 22px -18px rgba(0,0,0,0.24)" },
+    // The plank's top recedes into the shade at the back; its front edge catches the light.
     plankTop: {
-      height: 8,
+      height: 10,
       backgroundColor: m.plankTop,
-      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.45)",
+      backgroundImage:
+        "linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0) 60%, rgba(255,255,255,0.18) 100%)",
     },
     plank: {
       height: 14,
       backgroundColor: m.plank,
+      backgroundImage:
+        "linear-gradient(180deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0.1) 25%, rgba(0,0,0,0) 60%, rgba(0,0,0,0.12) 100%)",
       boxShadow: "0 8px 12px -6px rgba(0,0,0,0.35)",
       zIndex: 1,
     },
     light: null,
     rowLight: null,
+    sides:
+      style.model === "classic" || style.model === "library"
+        ? {
+            width: g.side,
+            left: {
+              backgroundImage:
+                "linear-gradient(90deg, rgba(255,255,255,0.3) 0%, rgba(0,0,0,0.16) 100%)",
+            },
+            right: {
+              backgroundImage:
+                "linear-gradient(270deg, rgba(255,255,255,0.3) 0%, rgba(0,0,0,0.16) 100%)",
+            },
+          }
+        : null,
+    frameTop: 0,
+    panelTop: top,
+    shelfTop: 0,
+    rowExtra: 10 + 14 - SINK,
   };
 
   if (style.model === "floating") {
@@ -155,19 +169,25 @@ export function modelLook(style: ShelfStyle, width: number, top: number): ModelL
       backgroundColor: m.plank,
       boxShadow: "0 14px 18px -10px rgba(0,0,0,0.35)",
     };
+    look.rowExtra = 5 + 10 - SINK + 34;
   }
   if (style.model === "arch") {
     const radius = width / 2;
+    // The ivy hangs from above the arch.
+    look.frameTop = Math.max(0, top - 70) + (style.trim === "ivy" ? 62 : 0);
+    look.panelTop = 14;
+    look.shelfTop = 96;
+    look.rowExtra += 10;
     look.frame = {
       ...look.frame,
-      marginTop: Math.max(0, top - 70),
+      marginTop: look.frameTop,
       borderTopLeftRadius: radius,
       borderTopRightRadius: radius,
     };
     look.crown = { height: 14 };
     look.inner = {
       ...look.inner,
-      paddingTop: 96,
+      paddingTop: look.shelfTop,
       borderTopLeftRadius: radius - g.side,
       borderTopRightRadius: radius - g.side,
     };
@@ -185,8 +205,10 @@ export function modelLook(style: ShelfStyle, width: number, top: number): ModelL
     look.row = { paddingHorizontal: g.pad };
     look.plankTop = { height: 6, backgroundColor: m.plankTop };
     look.plank = { height: 0 };
+    look.rowExtra = 6 - SINK + 10;
   }
   if (style.model === "library") {
+    look.panelTop = top + 16;
     look.crown = {
       height: top + 16,
       backgroundImage:
@@ -208,6 +230,13 @@ export function modelLook(style: ShelfStyle, width: number, top: number): ModelL
     look.light = {
       backgroundImage:
         "linear-gradient(200deg, rgba(255,176,96,0.26) 0%, rgba(255,176,96,0) 55%), linear-gradient(0deg, rgba(150,70,110,0.10) 0%, rgba(0,0,0,0) 45%)",
+    };
+  }
+  if (look.light && style.model === "arch") {
+    look.light = {
+      ...look.light,
+      borderTopLeftRadius: width / 2,
+      borderTopRightRadius: width / 2,
     };
   }
   return look;

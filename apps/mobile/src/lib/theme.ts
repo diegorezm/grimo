@@ -12,10 +12,10 @@ function apply(preference: ThemePreference) {
   Appearance.setColorScheme(preference === "system" ? "unspecified" : preference);
 }
 
-/** The app opens light; dark (or following the phone) is a choice in Aparência. */
-const DEFAULT_PREFERENCE: ThemePreference = "light";
+/** The app follows the phone (light or dark); Aparência can fix it to one of them. */
+const DEFAULT_PREFERENCE: ThemePreference = "system";
 
-// Before the saved choice is read (SecureStore is async), so the first frame is already light.
+// Before the saved choice is read (SecureStore is async), so the first frame already follows the phone.
 apply(DEFAULT_PREFERENCE);
 
 interface ThemeState {

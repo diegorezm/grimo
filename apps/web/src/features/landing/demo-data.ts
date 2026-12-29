@@ -149,6 +149,7 @@ const SHELF: ShelfItem[] = ENTRIES.map((entry) => {
       tagIds: [],
     },
     book: bookView(book),
+    spine: null,
   };
 });
 

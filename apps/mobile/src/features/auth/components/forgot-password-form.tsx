@@ -1,7 +1,7 @@
 import { requestPasswordReset } from "@grimo/client";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button, Card, Input, Text } from "@/components/ui";
+import { Button, Input, Text } from "@/components/ui";
 import { spacing } from "@/constants/theme";
 import { SITE_URL } from "@/lib/server";
 import { useAuthClient } from "@/providers/app-providers";
@@ -31,7 +31,7 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <Card>
+    <View style={styles.root}>
       <Text variant="display">{sent ? "Confira seu email" : "Esqueceu a senha?"}</Text>
       {sent ? (
         <Text color="textMuted">
@@ -58,10 +58,11 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
         </View>
       )}
       <Button variant="ghost" title="‹ Voltar para entrar" onPress={onBack} />
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { gap: spacing[3] },
   fields: { gap: spacing[2] },
 });

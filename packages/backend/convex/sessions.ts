@@ -12,6 +12,7 @@ import type { Id } from "./_generated/dataModel";
 import { type MutationCtx, mutation, type QueryCtx, query } from "./_generated/server";
 import { bookSummary } from "./model/content";
 import { appError, notFound, parse } from "./model/errors";
+import { earnDay } from "./model/leaves";
 import { enforceRateLimit } from "./model/rateLimit";
 import { requireVerifiedViewer, requireViewer, timeZoneOf } from "./model/readers";
 import { updateShelfEntry } from "./model/shelves";
@@ -106,6 +107,7 @@ export const finish = mutation({
       { note, sessionMinutes: minutes, pageFeelings },
     );
     await ctx.db.patch(session._id, { endedAt: now, endPage: entry.currentPage });
+    await earnDay(ctx, viewer._id, now);
     return { minutes, pagesRead: Math.max(0, entry.currentPage - session.startPage) };
   },
 });

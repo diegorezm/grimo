@@ -9,6 +9,7 @@ import {
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Button, Screen, Text, Toaster } from "@/components/ui";
 import { fontAssets } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -23,12 +24,14 @@ export default withSentry(RootLayout);
 function RootLayout() {
   const scheme = useColorScheme();
   return (
-    <AppProviders>
-      <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
-        <RootNavigator />
-        <Toaster />
-      </ThemeProvider>
-    </AppProviders>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AppProviders>
+        <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
+          <RootNavigator />
+          <Toaster />
+        </ThemeProvider>
+      </AppProviders>
+    </GestureHandlerRootView>
   );
 }
 
@@ -76,6 +79,7 @@ function RootNavigator() {
         <Stack.Screen name="card" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="feed" />
+        <Stack.Screen name="shop" />
         <Stack.Screen name="group/[id]" />
         <Stack.Screen name="group-card/[id]" />
         <Stack.Screen name="book-card/[id]" />

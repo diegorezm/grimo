@@ -301,7 +301,7 @@ export const profileCovers = {
  * Shelf materials (`SHELF_MATERIALS` in `@grimo/core`): what the reader paints their bookcase
  * with. Content, not chrome, so the same in light and dark mode. `room` is the wall behind it,
  * `side` the furniture, `back` its back panel, `plankTop`/`plank` the shelves, `grain` a
- * repeating stripe for wood, `ink` text on the panel, and `tones` the spine colors of "Tons do
+ * repeating stripe for wood, `ink` text on the panel, `ladder` the library's ladder, and `tones` the spine colors of "Tons do
  * móvel", "Tecido" and "Couro" (`SPINE_TONES` of them, in rainbow order).
  */
 export const shelfMaterials = {
@@ -314,7 +314,8 @@ export const shelfMaterials = {
     grain: null,
     ink: "#6E5F6C",
     dark: false,
-    tones: ["#E7A1B5", "#F2C6D2", "#D6AE55", "#7FA27A", "#C9B6E8", "#9C7CD6", "#3A2E3F"],
+    ladder: "#B58F6E",
+    tones: ["#D98BA2", "#E8B3C1", "#C2973F", "#6F926A", "#A98FD3", "#8767C2", "#4A3B50"],
   },
   lilac: {
     room: "#E4D9F4",
@@ -325,7 +326,8 @@ export const shelfMaterials = {
     grain: null,
     ink: "#5B4A78",
     dark: false,
-    tones: ["#E7A1B5", "#F2C6D2", "#E5DAF5", "#C9B6E8", "#B79AE6", "#9C7CD6", "#5B4A78"],
+    ladder: "#A48BCB",
+    tones: ["#D98BA2", "#E8B3C1", "#C3AEE6", "#A98FD3", "#8F72CC", "#7658B4", "#4C3D66"],
   },
   rose: {
     room: "#F6DAE3",
@@ -336,7 +338,8 @@ export const shelfMaterials = {
     grain: null,
     ink: "#8A4A5E",
     dark: false,
-    tones: ["#C46F8E", "#D07C97", "#E7A1B5", "#F2C6D2", "#D6AE55", "#F6D6DF", "#9C7CD6"],
+    ladder: "#CC8BA0",
+    tones: ["#A9527A", "#C46F8E", "#D98BA2", "#E8B3C1", "#C2973F", "#B98AA8", "#8767C2"],
   },
   sage: {
     room: "#E1E9D8",
@@ -347,7 +350,8 @@ export const shelfMaterials = {
     grain: null,
     ink: "#4F6650",
     dark: false,
-    tones: ["#E7A1B5", "#D6AE55", "#EDE3C8", "#B9CDB0", "#7FA27A", "#5E8259", "#3F5A4A"],
+    ladder: "#93A983",
+    tones: ["#D98BA2", "#C2973F", "#D8CBA6", "#93AD87", "#6F926A", "#517450", "#35503F"],
   },
   night: {
     room: "#1C1626",
@@ -358,7 +362,8 @@ export const shelfMaterials = {
     grain: null,
     ink: "#CBBEDB",
     dark: true,
-    tones: ["#E7A1B5", "#D6AE55", "#F3EAF2", "#B79AE6", "#9C7CD6", "#6C5A86", "#4E5D8C"],
+    ladder: "#7F6D9E",
+    tones: ["#D98BA2", "#C99B3F", "#D8C8DE", "#A07FD6", "#7F5FC0", "#58477A", "#43527E"],
   },
   oak: {
     room: "#EFE3D4",
@@ -369,7 +374,8 @@ export const shelfMaterials = {
     grain: "rgba(120,80,40,0.10)",
     ink: "#6B4E35",
     dark: false,
-    tones: ["#8E2F3C", "#7A4E63", "#D6AE55", "#B9A27E", "#2F3B33", "#3F5A6E", "#5B4A78"],
+    ladder: "#AC7C50",
+    tones: ["#8E2F3C", "#7A4E63", "#C2973F", "#A38A64", "#2F3B33", "#3F5A6E", "#5B4A78"],
   },
   walnut: {
     room: "#2B211C",
@@ -380,7 +386,8 @@ export const shelfMaterials = {
     grain: "rgba(0,0,0,0.14)",
     ink: "#E8D6C4",
     dark: true,
-    tones: ["#8E2F3C", "#7A4E63", "#D6AE55", "#B9A27E", "#2F3B33", "#3F5A6E", "#5B4A78"],
+    ladder: "#94683F",
+    tones: ["#7C2A35", "#8A5A2C", "#B98C34", "#8D7A55", "#2F4A3B", "#32506A", "#564372"],
   },
 } as const;
 
@@ -394,6 +401,17 @@ export const shelfBrass = {
   /** Text on dark spines. */
   paper: "#FFFBF5",
 } as const;
+
+/** What leather spines ("Couro") are bound in. */
+export const shelfLeather = [
+  "#4E2B1B",
+  "#48202A",
+  "#24392D",
+  "#20304A",
+  "#4A3512",
+  "#2D2320",
+  "#552F20",
+] as const;
 
 /** The objects on the bookcase (plant, candle, mug…): illustration colors, any theme. */
 export const shelfDecorColors = {
@@ -415,7 +433,10 @@ export const shelfDecorColors = {
   steam: "#B9A9C4",
   ink: "#3A2E3F",
   sea: "#7FB4D6",
-  rung: "#A47A4C",
+  ribbon: "#B2466A",
+  ribbonLight: "#E08AA2",
+  cord: "#3A2A24",
+  bulb: "#FFC463",
 } as const;
 
 /** Brand color of each music service, for the dot beside "Ouvir no …" on the profile song. */

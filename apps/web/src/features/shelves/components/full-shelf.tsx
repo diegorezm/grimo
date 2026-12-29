@@ -71,6 +71,8 @@ export function FullShelf({ username, shelf }: { username: string; shelf: string
               <div className="overflow-hidden rounded-3xl">
                 <Bookcase
                   items={run.items}
+                  order={data.order}
+                  arrangement={data.arrangement}
                   style={
                     byYear
                       ? { ...data.style, layout: view === "grid" ? "covers" : "standing" }
