@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import {
   ChevronDownIcon,
+  HeartIcon,
   LockIcon,
   LogOutIcon,
   PencilIcon,
@@ -50,9 +51,9 @@ export function UserMenu({ me }: { me: Me }) {
         aria-controls={panelId}
         aria-label="Menu da conta"
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-3 rounded-full p-1 transition hover:bg-surface-muted/60 lg:pl-4"
+        className="flex items-center gap-3 rounded-full p-1 transition hover:bg-surface-muted/60 @3xl/main:pl-4"
       >
-        <span className="hidden text-right text-sm leading-tight lg:block">
+        <span className="hidden whitespace-nowrap text-right text-sm leading-tight @3xl/main:block">
           <span className="block text-text-muted">{greetingFor(new Date())},</span>
           <strong className="font-semibold">{me.name}</strong>
         </span>
@@ -63,7 +64,10 @@ export function UserMenu({ me }: { me: Me }) {
           className="bg-accent-gradient font-semibold text-accent-foreground shadow-md shadow-accent/30"
         />
         <ChevronDownIcon
-          className={cn("hidden size-4 text-text-muted transition lg:block", open && "rotate-180")}
+          className={cn(
+            "hidden size-4 text-text-muted transition @3xl/main:block",
+            open && "rotate-180",
+          )}
         />
       </button>
 
@@ -105,6 +109,13 @@ export function UserMenu({ me }: { me: Me }) {
             Preferências
           </MenuLink>
           <MenuLink
+            to="/settings/plan"
+            icon={<HeartIcon className="size-5" />}
+            onPick={() => setOpen(false)}
+          >
+            Plano e lojinha
+          </MenuLink>
+          <MenuLink
             to="/settings/account"
             icon={<LockIcon className="size-5" />}
             onPick={() => setOpen(false)}
@@ -141,7 +152,13 @@ function MenuLink({
   onPick,
   children,
 }: {
-  to: "/me" | "/shelves" | "/settings/preferences" | "/settings/account" | "/admin";
+  to:
+    | "/me"
+    | "/shelves"
+    | "/settings/preferences"
+    | "/settings/account"
+    | "/settings/plan"
+    | "/admin";
   icon?: ReactNode;
   onPick: () => void;
   children: ReactNode;
